@@ -2899,7 +2899,7 @@
     m.appendChild(entete('Réglages', majTexte()));
     var form = formulaire([
       { k: 'taux_jpy', label: '1 € = combien de yens', type: 'num', demi: true, aide: 'Sert à convertir tous les tickets et lots.' },
-      { k: 'frais_envoi', label: 'Frais d’envoi par envoi (€)', type: 'num', demi: true, aide: 'La pochette à bulles ; le port est payé par le client.' },
+      { k: 'frais_envoi', label: 'Frais d’envoi par envoi (€)', type: 'num', demi: true, aide: 'Pochette à bulles 0,10 € + top loader 0,08 € = 0,18 € ; le port est payé par le client.' },
       { k: 'frais_vente', label: 'Frais de vente (%)', type: 'num', demi: true, aide: notes.frais_vente || 'Commission du canal de vente, sauf taux propre au canal (plus bas).' },
       { k: 'tva_import', label: 'TVA à l’import (%)', type: 'num', demi: true, aide: 'Hypothèse : 0 % (pas de TVA payée à l’import).' },
       { k: 'rentabilite_estimee', label: 'Rentabilité retenue sans prix d’achat (%)', type: 'num', aide: 'Coût estimé = prix ÷ (1 + ce taux), pour les cartes sans prix payé.' },
