@@ -11,7 +11,11 @@ Le JSON vient d'un fichier HORS du dépôt (ex. /tmp/ventes.json) :
 scelle : [{"id": "<produit>", "creer": {…nouvelle ligne…}, "delta": {"quantite": …, "paye_total": …, "displays": …},
            "ventes": [{"n": <nombre>, "prix": <prix unitaire>, "envois": 1, "date": "AAAA-MM-JJ", "canal": null, "note": "…"}]}]
 hors_taux : ["<réf.>"] = cartes vendues à exclure des taux de rentabilité et de marque (restent dans le bénéfice et le CA).
-ventes, cartes, scelle et hors_taux sont chacune facultatives (au moins une des quatre).
+prix : [{"ref": "<réf. du site>", "prix": <euros>}] = nouveau prix : le Gist du site (entrée supprimée s'il égale le prix
+       publié dans data/stock.json) et toutes les cartes en stock du Pilotage rattachées à la fiche (03/12/2026).
+alias_site : [{"ref": "<N° du Pilotage>", "site": "<réf. du site>"}] = exemplaire rattaché à une fiche du site à
+       plusieurs exemplaires (son prix suit alors la fiche) ; appliqué avant les prix.
+ventes, cartes, scelle, hors_taux, prix et alias_site sont chacune facultatives (au moins une).
 (aucun chiffre réel dans ce fichier : le dépôt est public)
 ref = réf. du site (ou N° du Pilotage) ; prix = ce qui reste de la vente, frais d'envoi payés par Arthur déduits ;
 canal parmi CANAUX (null = à préciser) ; frais_canal (facultatif) = part du prix, entre 0 et 1.
@@ -28,7 +32,13 @@ if os.path.abspath(src).startswith(racine + os.sep):
     sys.exit('Le JSON en clair ne doit pas être dans le dépôt (public) : mets-le dans /tmp.')
 doc = json.load(open(src, encoding='utf-8'))
 ventes, cartes, scelle, hors = doc.get('ventes') or [], doc.get('cartes') or [], doc.get('scelle') or [], doc.get('hors_taux') or []
-assert isinstance(ventes, list) and isinstance(cartes, list) and isinstance(scelle, list) and isinstance(hors, list) and (ventes or cartes or scelle or hors), 'rien à enregistrer'
+prix, alias = doc.get('prix') or [], doc.get('alias_site') or []
+assert all(isinstance(x, list) for x in (ventes, cartes, scelle, hors, prix, alias)) and (ventes or cartes or scelle or hors or prix or alias), 'rien à enregistrer'
+for o in prix:
+    assert str(o.get('ref', '')).strip() and isinstance(o.get('prix'), (int, float)) and o['prix'] > 0, o
+assert len({str(o['ref']) for o in prix}) == len(prix), 'réf. en double dans prix'
+for o in alias:
+    assert str(o.get('ref', '')).strip() and str(o.get('site', '')).strip(), o
 assert all(str(r).strip() for r in hors), hors
 for o in scelle:
     assert isinstance(o.get('id'), str) and o['id'], o

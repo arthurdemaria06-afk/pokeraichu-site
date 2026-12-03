@@ -3279,6 +3279,25 @@
       return gist('PATCH', { files: files }).then(function () { S.statuts = s; return s; });
     });
   }
+  /* prix du site en une seule écriture du Gist (lien de prix, 03/12/2026) : liste [{ ref, prix }] ; un prix égal au
+     prix publié (data/stock.json) supprime l'entrée du Gist, prix null = entrée supprimée (retour en arrière) */
+  function prixSurSite(liste) {
+    if (!liste.length) return Promise.resolve(S.statuts);
+    if (!GIST) return Promise.reject(new Error('statuts_url manquant dans config.js'));
+    return lireStatuts().then(function (s) {
+      var p = prixPropres(s.prix);
+      liste.forEach(function (x) {
+        var k = String(x.ref).trim().toUpperCase(), sc = S.site && (S.site[x.ref] || S.site[k]);
+        var pub = sc && typeof sc.prix_eur === 'number' ? sc.prix_eur : null;
+        if (x.prix == null || (pub != null && Math.abs(pub - x.prix) < 0.005)) delete p[k]; else p[k] = x.prix;
+      });
+      s.prix = p;
+      s.maj = new Date().toISOString();
+      var files = {};
+      files[GFILE] = { content: JSON.stringify({ maj: s.maj, reservees: s.reservees, vendues: s.vendues, prix: prixPropres(s.prix) }, null, 1) };
+      return gist('PATCH', { files: files }).then(function () { S.statuts = s; return s; });
+    });
+  }
   function lienVentes(id, cle) {
     dechiffrerLien('pilotage/ventes-' + id + '.bin', cle).then(function (data) {
       data = data && typeof data === 'object' ? data : {};
@@ -3286,7 +3305,9 @@
       data.cartes = Array.isArray(data.cartes) ? data.cartes : [];
       data.scelle = Array.isArray(data.scelle) ? data.scelle : [];
       data.hors_taux = Array.isArray(data.hors_taux) ? data.hors_taux : [];
-      if (!data.ventes.length && !data.cartes.length && !data.scelle.length && !data.hors_taux.length) throw new Error('rien à enregistrer dans ce lien');
+      data.prix = Array.isArray(data.prix) ? data.prix : [];
+      data.alias_site = Array.isArray(data.alias_site) ? data.alias_site : [];
+      if (!data.ventes.length && !data.cartes.length && !data.scelle.length && !data.hors_taux.length && !data.prix.length && !data.alias_site.length) throw new Error('rien à enregistrer dans ce lien');
       S.lienRefs = [];
       data.ventes.forEach(function (v) { var r = carteDuLien(v && v.ref); if (r) S.lienRefs.push(r.c.ref); });
       return (S.site && S.statuts ? Promise.resolve() : chargerSite()).then(function () { return data; });
@@ -3335,6 +3356,45 @@
       if (opsH.indexOf(r) === -1) opsH.push(r);
     });
     var aExclure = opsH.filter(function (r) { return !r.c.hors_taux; });
+    /* prix (03/12/2026, « mets à jour tous les prix sur le site et aussi dans le pilotage », captures des annonces
+       Vinted) : prix: [{ ref, prix }], ref = fiche du site ; le Gist prend ce prix (entrée supprimée s'il égale le prix
+       publié) et chaque carte en stock ici rattachée à la fiche (même N° ou alias_site) prend ce prix marché.
+       alias_site: [{ ref, site }] : exemplaire d'ici (N°) rattaché à une fiche du site à plusieurs exemplaires, pour que
+       son prix suive la fiche ; appliqué avant les prix. */
+    var opsAl = [];
+    data.alias_site.forEach(function (o) {
+      o = o || {};
+      var ref = String(o.ref == null ? '' : o.ref).trim(), site = String(o.site == null ? '' : o.site).trim();
+      var r = S.R.parRef[ref] || S.R.parRef[ref.toUpperCase()];
+      if (!r) { rejets.push('N° ' + ref + ' introuvable dans ton stock : rattachement ignoré.'); return; }
+      if (!/^[A-Za-z0-9-]{1,12}$/.test(site)) { rejets.push('Fiche du site illisible pour le N° ' + ref + ' : rattachement ignoré.'); return; }
+      opsAl.push({ r: r, site: site, deja: r.c.ref === site || (r.c.alias_site || []).indexOf(site) !== -1 });
+    });
+    var aRattacher = opsAl.filter(function (a) { return !a.deja; });
+    function rattachees(site) {
+      return S.R.cartes.filter(function (r) {
+        if (r.hors || r.c.vendu) return false;
+        if (r.c.ref === site || (r.c.alias_site || []).indexOf(site) !== -1) return true;
+        return opsAl.some(function (a) { return a.r === r && a.site === site; });
+      });
+    }
+    var opsP = [];
+    data.prix.forEach(function (o) {
+      o = o || {};
+      var ref = String(o.ref == null ? '' : o.ref).trim(), px = typeof o.prix === 'number' && isFinite(o.prix) ? Math.round(o.prix * 100) / 100 : NaN;
+      if (!/^[A-Za-z0-9-]{1,12}$/.test(ref) || !(px > 0)) { rejets.push('Prix illisible (réf. ' + ref + ') : ignoré.'); return; }
+      var sc = S.site ? S.site[ref] || null : null, rs = rattachees(ref);
+      if (!sc && !rs.length) { rejets.push('Réf. ' + ref + ' introuvable sur le site et dans ton stock : prix ignoré.'); return; }
+      var surSite = !!sc && etatSite(ref) !== 'vendue', avant = surSite ? prixSite(ref) : null;
+      var gp = S.statuts && S.statuts.prix ? +S.statuts.prix[ref] : NaN, aGist = isFinite(gp) && gp > 0;
+      var garderGist = !(typeof sc === 'object' && sc && typeof sc.prix_eur === 'number' && Math.abs(sc.prix_eur - px) < 0.005);
+      var x = { ref: ref, prix: px, sc: sc, rs: rs, surSite: surSite, avant: avant,
+        ici: rs.filter(function (r) { return vide(r.c.prix) || Math.abs(r.c.prix - px) >= 0.005; }) };
+      x.gist = surSite && (garderGist ? !(aGist && Math.abs(gp - px) < 0.005) : aGist);
+      if (!surSite && sc) x.note = 'vendue sur le site : prix du site inchangé';
+      opsP.push(x);
+    });
+    var aPrix = opsP.filter(function (x) { return x.gist || x.ici.length; }), prixSiteListe = opsP.filter(function (x) { return x.gist; });
     function nombre(v) { return typeof v === 'number' && isFinite(v) ? v : null; }
     function dateOk(v) { return /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) && v <= aujourdhui() ? v : aujourdhui(); }
     function appliquerScelle(doc) {
@@ -3448,6 +3508,35 @@
         ])
       ]));
     });
+    var rowsP = opsP.map(function (x) {
+      var c0 = x.rs[0] ? x.rs[0].c : { ref: x.ref, nom: x.sc.titre, langue: x.sc.langue || 'JP', alias_site: [] };
+      var meta = ['Réf. ' + x.ref];
+      if (x.surSite) meta.push(x.gist ? 'site ' + (vide(x.avant) ? 'sans prix' : eur(x.avant, 2)) + ' → ' + eur(x.prix, 2) : 'site déjà à ce prix');
+      else if (x.note) meta.push(x.note);
+      if (x.rs.length) {
+        var anc = x.ici.map(function (r) { return r.c.prix; }).filter(function (v) { return !vide(v); });
+        meta.push(x.ici.length ? 'ici ' + (x.rs.length > 1 ? x.ici.length + ' ex. ' : '') + (anc.length ? eur(Math.max.apply(null, anc), 2) + ' → ' + eur(x.prix, 2) : '→ ' + eur(x.prix, 2)) : 'ici déjà à ce prix');
+      } else meta.push('pas dans ton stock ici');
+      return h('li', null, h('div', { class: 'pl-row' }, [
+        vignette(c0),
+        h('span', { class: 'pl-row__main' }, [
+          h('span', { class: 'pl-row__nom', translate: 'no', text: x.sc ? x.sc.titre : c0.nom }),
+          h('span', { class: 'pl-row__meta', text: meta.join(' · ') })
+        ]),
+        h('span', { class: 'pl-row__nums' }, [h('span', { class: 'pl-row__prix', text: eur(x.prix, 2) })])
+      ]));
+    });
+    var rowsAl = opsAl.map(function (a) {
+      var c = a.r.c, sc = S.site ? S.site[a.site] : null;
+      return h('li', null, h('div', { class: 'pl-row' }, [
+        vignette(c),
+        h('span', { class: 'pl-row__main' }, [
+          h('span', { class: 'pl-row__nom', translate: 'no', text: c.nom || c.ref }),
+          h('span', { class: 'pl-row__meta', text: 'N° ' + c.ref + ' → fiche ' + a.site + ' du site' + (sc ? '' : ' (introuvable sur le site)') }),
+          h('span', { class: 'pl-row__meta', text: a.deja ? 'Déjà rattaché' : 'Son prix suivra la fiche du site' })
+        ])
+      ]));
+    });
     var apercu = h('p', { class: 'pl-apercu', 'aria-live': 'polite' });
     function calc() {
       var fc = fcCoche(), tot = 0, net = 0, estime = false;
@@ -3460,7 +3549,9 @@
       });
       apercu.textContent = (lignes.length > 1 ? 'Total ' + eur(tot, 2) + ' · ' : '') + 'bénéfice net estimé ' + eurS(net, 2) + (estime ? ' (coût estimé)' : '');
     }
-    var n = aFaire.length, nA = ajouts.length, nS = opsS.length, nH = aExclure.length, deux = (lignes.length ? 1 : 0) + (ajoutsVus.length ? 1 : 0) + (nS ? 1 : 0) + (opsH.length ? 1 : 0) > 1;
+    var n = aFaire.length, nA = ajouts.length, nS = opsS.length, nH = aExclure.length, nP = aPrix.length, nR = aRattacher.length,
+      deux = (lignes.length ? 1 : 0) + (ajoutsVus.length ? 1 : 0) + (nS ? 1 : 0) + (opsH.length ? 1 : 0) + (opsP.length ? 1 : 0) + (opsAl.length ? 1 : 0) > 1,
+      seulPrix = (opsP.length || opsAl.length) && !lignes.length && !ajoutsVus.length && !nS && !opsH.length;
     var corps = h('div', { class: 'pl-lien-v' }, [
       h('p', { class: 'pl-note', text: 'Préparées par Claude : vérifie, puis enregistre.' }),
       data.source ? h('p', { class: 'pl-note', translate: 'no', text: String(data.source) }) : null,
@@ -3472,18 +3563,22 @@
       nS ? h('ul', { class: 'pl-rows' }, rowsS) : null,
       deux && opsH.length ? h('p', { class: 'pl-label', text: 'Exclues des taux' }) : null,
       opsH.length ? h('ul', { class: 'pl-rows' }, rowsH) : null,
+      opsP.length ? h('p', { class: 'pl-label', text: 'Prix' + (prixSiteListe.length ? ' (site et Pilotage)' : '') }) : null,
+      opsP.length ? h('ul', { class: 'pl-rows' }, rowsP) : null,
+      opsAl.length ? h('p', { class: 'pl-label', text: 'Exemplaires rattachés à leur fiche du site' }) : null,
+      opsAl.length ? h('ul', { class: 'pl-rows' }, rowsAl) : null,
       rejets.length ? h('p', { class: 'pl-apercu', text: rejets.join(' ') }) : null,
       lignes.length ? apercu : null,
       caseFrais ? h('label', { class: 'pl-check' }, [caseFrais, h('span', null, [
         frais.map(function (f) { return 'Frais de vente ' + f.cn + ' : ' + pct(f.t) + ' au lieu de ' + pct(f.avant); }).join(' · '),
         data.frais_note ? h('small', { text: String(data.frais_note) }) : null])]) : null,
       caseSite ? h('label', { class: 'pl-check' }, [caseSite, refsSite.length > 1 ? ' Passer aussi les ' + nbr(refsSite.length) + ' cartes en « Vendue » sur pokeraichu.com' : ' Passer aussi la carte en « Vendue » sur pokeraichu.com']) : null,
-      !n && !frais.length && !nA && !nS && !nH ? h('p', { class: 'pl-apercu', text: 'Tout est déjà enregistré.' }) : null
+      !n && !frais.length && !nA && !nS && !nH && !nP && !nR ? h('p', { class: 'pl-apercu', text: 'Tout est déjà enregistré.' }) : null
     ]);
     function plusTard() { S.lienRefs = null; fermer(); }
-    var titre = deux ? 'Mises à jour à enregistrer' : opsH.length ? 'Exclure des taux' : nS ? 'Scellé à mettre à jour' : ajoutsVus.length ? (ajoutsVus.length > 1 ? 'Cartes à ajouter' : 'Carte à ajouter') : 'Ventes à enregistrer';
-    var ok1 = nH && !n && !nA && !nS ? 'Exclure des taux' : n && !nA && !nS ? (n > 1 ? 'Enregistrer les ' + nbr(n) + ' ventes' : 'Enregistrer la vente') : nA && !n && !nS ? (nA > 1 ? 'Ajouter les ' + nbr(nA) + ' cartes' : 'Ajouter la carte') : 'Enregistrer';
-    var fs = feuille(titre, [corps], n || frais.length || nA || nS || nH
+    var titre = seulPrix ? 'Prix à mettre à jour' : deux ? 'Mises à jour à enregistrer' : opsH.length ? 'Exclure des taux' : nS ? 'Scellé à mettre à jour' : ajoutsVus.length ? (ajoutsVus.length > 1 ? 'Cartes à ajouter' : 'Carte à ajouter') : 'Ventes à enregistrer';
+    var ok1 = seulPrix ? (nP ? 'Mettre à jour ' + (nP > 1 ? 'les ' + nbr(nP) + ' prix' : 'le prix') : 'Rattacher') : nH && !n && !nA && !nS ? 'Exclure des taux' : n && !nA && !nS ? (n > 1 ? 'Enregistrer les ' + nbr(n) + ' ventes' : 'Enregistrer la vente') : nA && !n && !nS ? (nA > 1 ? 'Ajouter les ' + nbr(nA) + ' cartes' : 'Ajouter la carte') : 'Enregistrer';
+    var fs = feuille(titre, [corps], n || frais.length || nA || nS || nH || nP || nR
       ? [bouton('Plus tard', plusTard, 'btn--ghost'), h('button', { type: 'submit', class: 'btn', text: ok1 })]
       : [bouton('Fermer', plusTard)]);
     if (caseFrais) caseFrais.addEventListener('change', calc);
@@ -3491,7 +3586,7 @@
     fs.form.addEventListener('submit', function (e) {
       e.preventDefault();
       var fraisOk = caseFrais && caseFrais.checked ? frais : [];
-      if (!n && !fraisOk.length && !nA && !nS && !nH) { plusTard(); return; }
+      if (!n && !fraisOk.length && !nA && !nS && !nH && !nP && !nR) { plusTard(); return; }
       var aMarquer = caseSite && caseSite.checked ? refsSite.slice() : [];
       S.lienRefs = null;
       fermer();
@@ -3505,7 +3600,25 @@
       else if (nA) notes.push('Cartes ajoutées', nbr(nA) + ' cartes');
       if (nH) notes.push('Exclue des taux (reste dans le bénéfice et le CA)', aExclure.map(function (r) { return r.c.nom + ' (N° ' + r.c.ref + ')'; }).join(', '));
       if (nS) notes.push('Scellé mis à jour', opsS.map(function (o) { var pp = produit(S.doc, o.id); return pp ? (pp.libelle || pp.nom) : (o.creer && (o.creer.libelle || o.creer.nom)) || o.id; }).join(', '));
+      if (nP) notes.push('Prix mis à jour', nbr(nP) + ' fiche' + pl(nP) + (data.source ? ' (' + String(data.source).slice(0, 60) + ')' : ''));
+      if (nR) notes.push('Exemplaires rattachés au site', nbr(nR));
+      /* Gist d'avant, pour « Annuler » */
+      var gistAvant = {}, prixEnvoyes = false;
+      prixSiteListe.forEach(function (x) { var v = S.statuts && S.statuts.prix ? +S.statuts.prix[x.ref] : NaN; gistAvant[x.ref] = isFinite(v) && v > 0 ? v : null; });
+      function annulerSite() {
+        if (aMarquer.length) statutsSite(aMarquer, 'disponible').then(function () { rendre(true); }, function () {});
+        if (prixEnvoyes) prixSurSite(prixSiteListe.map(function (x) { return { ref: x.ref, prix: gistAvant[x.ref] }; })).then(function () { rendre(true); }, function () {});
+      }
       var ok = modifier(notes.join(' · '), function (doc) {
+        aRattacher.forEach(function (a) {
+          var cc = trouverCarte(doc, a.r.c.ref);
+          if (!cc) throw new Error('La carte N° ' + a.r.c.ref + ' n’existe plus.');
+          cc.alias_site = Array.isArray(cc.alias_site) ? cc.alias_site : [];
+          if (cc.alias_site.indexOf(a.site) === -1) cc.alias_site.push(a.site);
+        });
+        opsP.forEach(function (x) {
+          x.ici.forEach(function (r) { var cc = trouverCarte(doc, r.c.ref); if (cc && !cc.vendu) cc.prix = x.prix; });
+        });
         aFaire.forEach(function (x) {
           var cc = trouverCarte(doc, x.r.c.ref);
           if (!cc) throw new Error('La carte N° ' + x.r.c.ref + ' n’existe plus.');
@@ -3527,7 +3640,14 @@
           fraisOk.forEach(function (f) { t[f.cn] = f.t; });
           doc.params.frais_canal = t;
         }
-      }, { annuler: aMarquer.length ? function () { statutsSite(aMarquer, 'disponible').then(function () { rendre(true); }, function () {}); } : null });
+      }, { annuler: aMarquer.length || prixSiteListe.length ? annulerSite : null });
+      if (ok && prixSiteListe.length) {
+        prixEnvoyes = true;
+        prixSurSite(prixSiteListe.map(function (x) { return { ref: x.ref, prix: x.prix }; })).then(function () { rendre(true); }, function (err) {
+          prixEnvoyes = false;
+          alerte('Prix du site pas mis à jour', 'Les prix sont enregistrés ici, mais le site n’a pas pu être mis à jour (' + err.message + '). Rouvre ce lien plus tard ou change les prix depuis la page Gestion.');
+        });
+      }
       if (ok && nS && !n && !nA) location.hash = '#scelle';
       if (ok && nA === 1 && !n) location.hash = '#carte/' + encodeURIComponent(ajouts[0].ref);
       if (ok && aMarquer.length) statutsSite(aMarquer, 'vendue').then(function () { rendre(true); }, function (err) {
