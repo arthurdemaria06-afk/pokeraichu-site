@@ -424,9 +424,24 @@
       if (change && !synchroSite()) rendre(true);
     }, function () {});
   });
+  /* même numéro ici et sur le site = même carte, sauf si la langue ou le premier mot du nom diffèrent (07/12/2026) :
+     depuis le 27/11, la page Gestion numérote les fiches qu'elle ajoute (352 = Lugia FR) sans voir les N° donnés ici
+     aux cartes ajoutées par un lien de Claude ; sans ce contrôle, une carte d'ici prendrait le prix, ou la vente, d'une
+     autre carte du site. Un exemplaire rattaché par alias_site reste rattaché tel quel. */
+  function premierMot(t) {
+    var m = String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().match(/[a-z]+/);
+    return m ? m[0] : '';
+  }
+  function refSite(c) {
+    var sc = S.site && S.site[c.ref];
+    if (!sc) return false;
+    if (sc.langue && c.langue && sc.langue !== c.langue) return false;
+    var a = premierMot(c.nom), b = premierMot(sc.titre);
+    return !a || !b || a === b;
+  }
   function siteRefDe(c) {
     if (!S.site) return null;
-    if (S.site[c.ref]) return c.ref;
+    if (refSite(c)) return c.ref;
     var a = (c.alias_site || []).filter(function (r) { return S.site[r]; });
     return a[0] || null;
   }
@@ -452,7 +467,7 @@
     S.statuts.reservees.forEach(function (r) { res[r] = 1; });
     var parSite = {}, parLot = {}, produits = {};
     S.R.cartes.forEach(function (r) {
-      [r.c.ref].concat(r.c.alias_site || []).forEach(function (x) { (parSite[x] = parSite[x] || []).push(r); });
+      (refSite(r.c) ? [r.c.ref] : []).concat(r.c.alias_site || []).forEach(function (x) { if (!parSite[x] || parSite[x].indexOf(r) === -1) (parSite[x] = parSite[x] || []).push(r); });
       (r.c.lots_site || []).forEach(function (x) { (parLot[x] = parLot[x] || []).push(r); });
     });
     S.R.produits.forEach(function (x) { (x.p.refs_site || []).forEach(function (rf) { produits[rf] = x; }); });
@@ -3260,10 +3275,11 @@
     return canal && Object.prototype.hasOwnProperty.call(F, canal) ? F[canal] : P.fv;
   }
   /* même estimation que la feuille « Enregistrer la vente » */
-  function beneficeVente(r, v, canal, fc) {
+  function beneficeVente(r, v, canal, fc, env) { return beneficePaye(r.paye, v, canal, fc, env); }
+  function beneficePaye(paye, v, canal, fc, env) {
     var P = S.R.params, f = tauxVente(canal, fc);
-    var cout = (r.paye != null ? r.paye : v * (1 - f) / ((1 + P.tva) + P.rent)) * (1 + P.tva);
-    return v * (1 - f) - cout - P.envoi;
+    var cout = (paye != null ? paye : v * (1 - f) / ((1 + P.tva) + P.rent)) * (1 + P.tva);
+    return v * (1 - f) - cout - (env != null ? env : P.envoi);
   }
   /* plusieurs fiches du site d'un coup, en une seule écriture du Gist */
   function statutsSite(refs, etat) {
@@ -3307,9 +3323,17 @@
       data.hors_taux = Array.isArray(data.hors_taux) ? data.hors_taux : [];
       data.prix = Array.isArray(data.prix) ? data.prix : [];
       data.alias_site = Array.isArray(data.alias_site) ? data.alias_site : [];
-      if (!data.ventes.length && !data.cartes.length && !data.scelle.length && !data.hors_taux.length && !data.prix.length && !data.alias_site.length) throw new Error('rien à enregistrer dans ce lien');
+      if (!data.ventes.length && !data.cartes.length && !data.scelle.length && !data.hors_taux.length && !data.prix.length && !data.alias_site.length && typeof data.frais_envoi !== 'number') throw new Error('rien à enregistrer dans ce lien');
       S.lienRefs = [];
       data.ventes.forEach(function (v) { var r = carteDuLien(v && v.ref); if (r) S.lienRefs.push(r.c.ref); });
+      /* carte ajoutée et vendue par le lien : pas de vente reprise toute seule du site pendant la relecture */
+      data.cartes.forEach(function (a) {
+        if (!a || !a.vente) return;
+        var ref = String(a.ref == null ? '' : a.ref).trim(), site = String(a.site == null ? '' : a.site).trim();
+        S.R.cartes.forEach(function (r) {
+          if (r.c.ref === ref || (site && (r.c.ref === site || (r.c.alias_site || []).indexOf(site) !== -1))) S.lienRefs.push(r.c.ref);
+        });
+      });
       return (S.site && S.statuts ? Promise.resolve() : chargerSite()).then(function () { return data; });
     }).then(function (data) {
       if (S.doc) feuilleVentesLien(data);
@@ -3320,37 +3344,56 @@
     });
   }
   function feuilleVentesLien(data) {
-    var P = S.R.params, lignes = [], aFaire = [], refsSite = [], rejets = [], frais = [];
-    data.ventes.forEach(function (v) {
+    var P = S.R.params, lignes = [], aFaire = [], refsSite = [], candidats = [], gardees = [], rejets = [], frais = [];
+    function venteLue(v) {
       v = v || {};
-      var r = carteDuLien(v.ref), prix = typeof v.prix === 'number' && isFinite(v.prix) ? Math.round(v.prix * 100) / 100 : NaN;
-      if (!r) { rejets.push('Réf. ' + v.ref + ' introuvable dans ton stock : vente ignorée.'); return; }
-      if (!(prix >= 0)) { rejets.push('Réf. ' + v.ref + ' sans prix lisible : vente ignorée.'); return; }
-      var c = r.c, canal = CANAUX.indexOf(v.canal) !== -1 ? v.canal : null;
-      var date = /^\d{4}-\d{2}-\d{2}$/.test(String(v.date || '')) && v.date <= aujourdhui() ? v.date : aujourdhui();
-      var x = { r: r, prix: prix, date: date, canal: canal, note: String(v.note || '').trim().slice(0, 300), avant: c.vendu ? c.prix_vendu : null, sref: siteRefDe(c) };
-      x.pareil = !!c.vendu && c.prix_vendu === prix && c.vente_date === date && (c.canal || null) === canal && (c.vente_note || '') === x.note;
-      lignes.push(x);
-      if (!x.pareil) aFaire.push(x);
-      if (x.sref && S.statuts && etatSite(x.sref) !== 'vendue' && refsSite.indexOf(x.sref) === -1) refsSite.push(x.sref);
-    });
-    var ajoutsVus = [], ajouts = [], gids = S.R.groupes.map(function (g) { return g.id; });
+      var prix = typeof v.prix === 'number' && isFinite(v.prix) ? Math.round(v.prix * 100) / 100 : NaN;
+      if (!(prix >= 0)) return null;
+      return { prix: prix, canal: CANAUX.indexOf(v.canal) !== -1 ? v.canal : null, note: String(v.note || '').trim().slice(0, 300),
+        date: /^\d{4}-\d{2}-\d{2}$/.test(String(v.date || '')) && v.date <= aujourdhui() ? v.date : aujourdhui() };
+    }
+    function candidat(sref) { if (sref && S.statuts && etatSite(sref) !== 'vendue' && candidats.indexOf(sref) === -1) candidats.push(sref); }
+    /* cartes : nouvelles cartes ; « vente » = carte ajoutée déjà vendue (06/12/2026 : Lugia et Rayquaza FR, sans vrai coût
+       d'achat), « hors_taux » = sortie des taux (reste dans le bénéfice et le CA), « site » = fiche du site rattachée.
+       Si la carte est déjà là (même N°, ou carte en stock rattachée à cette fiche du site), sa vente et son exclusion des
+       taux passent par les lignes ordinaires ci-dessous. */
+    var ajoutsVus = [], ajouts = [], gids = S.R.groupes.map(function (g) { return g.id; }), ventesCartes = [], horsCartes = [];
     data.cartes.forEach(function (a) {
       a = a || {};
-      var ref = String(a.ref == null ? '' : a.ref).trim(), nom = String(a.nom || '').trim().slice(0, 80);
-      if (!/^[A-Za-z0-9-]{1,12}$/.test(ref) || !nom) { rejets.push('Carte illisible dans le lien : ignorée.'); return; }
+      var ref = String(a.ref == null ? '' : a.ref).trim(), nom = String(a.nom || '').trim().slice(0, 80), site = String(a.site == null ? '' : a.site).trim();
+      if (!/^[A-Za-z0-9-]{1,12}$/.test(ref) || !nom || (site && !/^[A-Za-z0-9-]{1,12}$/.test(site))) { rejets.push('Carte illisible dans le lien : ignorée.'); return; }
       function txt(v) { v = String(v == null ? '' : v).trim().slice(0, 80); return v || null; }
       var paye = a.achat && a.achat.mode === 'eur' && typeof a.achat.eur === 'number' && isFinite(a.achat.eur) && a.achat.eur >= 0 ? Math.round(a.achat.eur * 100) / 100 : null;
       var prixM = typeof a.prix === 'number' && isFinite(a.prix) && a.prix >= 0 ? Math.round(a.prix * 100) / 100 : null;
       var y = { ref: ref, nom: nom, nom_en: txt(a.nom_en), groupe: gids.indexOf(a.groupe) !== -1 ? a.groupe : (gids[0] || 'Cartes'), cat: txt(a.cat),
         langue: LANGUES.some(function (l) { return l[0] === a.langue; }) ? a.langue : 'JP', prix: prixM, set: txt(a.set), rarete: txt(a.rarete), etat: txt(a.etat) || 'Near Mint',
-        paye: paye, date_achat: /^\d{4}-\d{2}-\d{2}$/.test(String(a.date_achat || '')) ? a.date_achat : null, existe: !!trouverCarte(S.doc, ref) };
+        paye: paye, date_achat: /^\d{4}-\d{2}-\d{2}$/.test(String(a.date_achat || '')) ? a.date_achat : null, site: site || null,
+        remarque: String(a.remarque || '').trim().slice(0, 300) || null, hors_taux: !!a.hors_taux, vente: a.vente ? venteLue(a.vente) : null };
+      if (a.vente && !y.vente) rejets.push('Vente de ' + nom + ' sans prix lisible : ignorée.');
+      var deja = S.R.parRef[ref] || null;
+      if (!deja && site) deja = S.R.cartes.filter(function (r) {
+        return !r.hors && ((r.c.ref === site && refSite(r.c)) || (r.c.alias_site || []).indexOf(site) !== -1);
+      }).sort(function (p, q) { return (p.c.vendu ? 1 : 0) - (q.c.vendu ? 1 : 0); })[0] || null;
+      y.existe = !!deja; y.deja = deja;
       ajoutsVus.push(y);
-      if (!y.existe) ajouts.push(y);
+      if (!deja) { ajouts.push(y); if (y.vente) candidat(y.site && S.site && S.site[y.site] ? y.site : null); return; }
+      if (y.vente) ventesCartes.push({ ref: deja.c.ref, prix: y.vente.prix, date: y.vente.date, canal: y.vente.canal, note: y.vente.note });
+      if (y.hors_taux) horsCartes.push(deja.c.ref);
+    });
+    data.ventes.concat(ventesCartes).forEach(function (v) {
+      v = v || {};
+      var r = carteDuLien(v.ref), lu = venteLue(v);
+      if (!r) { rejets.push('Réf. ' + v.ref + ' introuvable dans ton stock : vente ignorée.'); return; }
+      if (!lu) { rejets.push('Réf. ' + v.ref + ' sans prix lisible : vente ignorée.'); return; }
+      var c = r.c, x = { r: r, prix: lu.prix, date: lu.date, canal: lu.canal, note: lu.note, avant: c.vendu ? c.prix_vendu : null, sref: siteRefDe(c) };
+      x.pareil = !!c.vendu && c.prix_vendu === x.prix && c.vente_date === x.date && (c.canal || null) === x.canal && (c.vente_note || '') === x.note;
+      lignes.push(x);
+      if (!x.pareil) aFaire.push(x);
+      candidat(x.sref);
     });
     var opsS = data.scelle.filter(function (o) { return o && typeof o.id === 'string' && /^[a-z0-9_-]{1,30}$/.test(o.id); });
     var opsH = [];
-    data.hors_taux.forEach(function (ref) {
+    data.hors_taux.concat(horsCartes).forEach(function (ref) {
       var r = carteDuLien(ref);
       if (!r) { rejets.push('Réf. ' + ref + ' introuvable dans ton stock : exclusion des taux ignorée.'); return; }
       if (opsH.indexOf(r) === -1) opsH.push(r);
@@ -3366,7 +3409,7 @@
       o = o || {};
       var ref = String(o.ref == null ? '' : o.ref).trim(), site = String(o.site == null ? '' : o.site).trim();
       var r = S.R.parRef[ref] || S.R.parRef[ref.toUpperCase()];
-      if (!r) { rejets.push('N° ' + ref + ' introuvable dans ton stock : rattachement ignoré.'); return; }
+      if (!r) { if (!o.si_present) rejets.push('N° ' + ref + ' introuvable dans ton stock : rattachement ignoré.'); return; }
       if (!/^[A-Za-z0-9-]{1,12}$/.test(site)) { rejets.push('Fiche du site illisible pour le N° ' + ref + ' : rattachement ignoré.'); return; }
       opsAl.push({ r: r, site: site, deja: r.c.ref === site || (r.c.alias_site || []).indexOf(site) !== -1 });
     });
@@ -3374,10 +3417,18 @@
     function rattachees(site) {
       return S.R.cartes.filter(function (r) {
         if (r.hors || r.c.vendu) return false;
-        if (r.c.ref === site || (r.c.alias_site || []).indexOf(site) !== -1) return true;
+        if ((r.c.ref === site && refSite(r.c)) || (r.c.alias_site || []).indexOf(site) !== -1) return true;
         return opsAl.some(function (a) { return a.r === r && a.site === site; });
       });
     }
+    /* fiche du site passée « Vendue » seulement quand plus aucun exemplaire ne reste en stock ici (07/12/2026 : avant, une
+       fiche à 3 exemplaires passait « Vendue » dès la première vente) */
+    var vendIci = aFaire.map(function (x) { return x.r; });
+    lignes.forEach(function (x) { if (!x.sref) opsAl.forEach(function (a) { if (a.r === x.r && S.site && S.site[a.site]) candidat(a.site); }); });
+    candidats.forEach(function (sref) {
+      var reste = rattachees(sref).filter(function (r) { return vendIci.indexOf(r) === -1; });
+      if (reste.length) gardees.push({ sref: sref, n: reste.length }); else refsSite.push(sref);
+    });
     var opsP = [];
     data.prix.forEach(function (o) {
       o = o || {};
@@ -3397,61 +3448,103 @@
     var aPrix = opsP.filter(function (x) { return x.gist || x.ici.length; }), prixSiteListe = opsP.filter(function (x) { return x.gist; });
     function nombre(v) { return typeof v === 'number' && isFinite(v) ? v : null; }
     function dateOk(v) { return /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) && v <= aujourdhui() ? v : aujourdhui(); }
+    /* scellé (07/12/2026) : « si_absent » {id, date, note, prix?} = l'opération ne s'applique que si cette vente n'est pas
+       déjà dans l'historique du produit (vente déjà apportée par un lien précédent : pas comptée deux fois) ; « corrige »
+       [{date, note, prix_avant?, prix, canal}] = prix et canal d'une vente déjà enregistrée, corrigés. */
+    function trouveHisto(doc, id, date, note, px) {
+      var pp = produit(doc, id);
+      if (!pp || !Array.isArray(pp.historique)) return null;
+      px = nombre(px);
+      return pp.historique.filter(function (hx) {
+        return hx.date === date && String(hx.note || '') === String(note || '') && (px == null || Math.abs(z(hx.prix) - px) < 0.005);
+      })[0] || null;
+    }
+    function dejaLa(doc, o) { var a = o.si_absent; return !!(a && typeof a === 'object' && trouveHisto(doc, a.id || o.id, a.date, a.note, a.prix)); }
     function appliquerScelle(doc) {
       doc.produits = doc.produits || [];
-      opsS.forEach(function (o) {
+      var saute = opsS.map(function (o) { return dejaLa(doc, o); });
+      opsS.forEach(function (o, i) {
         var pp = produit(doc, o.id);
-        if (!pp) {
-          if (!o.creer || typeof o.creer !== 'object') throw new Error('produit « ' + o.id + ' » introuvable');
-          pp = Object.assign({ notes: [] }, o.creer, { id: o.id, vendus: 0, prix_reel_moyen: null, envois: null });
-          ['quantite', 'paye_u', 'paye_total', 'prix_u', 'frais_u'].forEach(function (k) { if (k in o.creer && nombre(o.creer[k]) == null) pp[k] = null; });
-          doc.produits.push(pp);
+        if (!saute[i] && (o.creer || o.delta || o.ventes)) {
+          if (!pp) {
+            if (!o.creer || typeof o.creer !== 'object') throw new Error('produit « ' + o.id + ' » introuvable');
+            pp = Object.assign({ notes: [] }, o.creer, { id: o.id, vendus: 0, prix_reel_moyen: null, envois: null });
+            ['quantite', 'paye_u', 'paye_total', 'prix_u', 'frais_u'].forEach(function (k) { if (k in o.creer && nombre(o.creer[k]) == null) pp[k] = null; });
+            doc.produits.push(pp);
+          }
+          Object.keys(o.delta || {}).forEach(function (k) {
+            var dv = nombre(o.delta[k]);
+            if (dv == null || ['quantite', 'paye_total', 'displays'].indexOf(k) === -1) return;
+            if (k !== 'quantite' && nombre(pp[k]) == null) return;
+            pp[k] = Math.round((z(pp[k]) + dv) * 100) / 100;
+          });
+          (Array.isArray(o.ventes) ? o.ventes : []).forEach(function (v) {
+            var nv = nombre(v && v.n), px = nombre(v && v.prix);
+            if (!(nv > 0) || px == null || px < 0) return;
+            var ancienN = z(pp.vendus), moyen = pp.prix_reel_moyen != null ? pp.prix_reel_moyen : z(pp.prix_u), env = nombre(v.envois);
+            pp.vendus = ancienN + nv;
+            pp.prix_reel_moyen = (ancienN * moyen + nv * px) / pp.vendus;
+            pp.envois = (pp.envois != null ? pp.envois : ancienN) + (env != null ? env : nv);
+            var hx = { date: dateOk(v.date), n: nv, prix: px, envois: env != null ? env : nv, canal: CANAUX.indexOf(v.canal) !== -1 ? v.canal : null };
+            if (v.note) hx.note = String(v.note).slice(0, 120);
+            (pp.historique = pp.historique || []).push(hx);
+          });
         }
-        Object.keys(o.delta || {}).forEach(function (k) {
-          var dv = nombre(o.delta[k]);
-          if (dv == null || ['quantite', 'paye_total', 'displays'].indexOf(k) === -1) return;
-          if (k !== 'quantite' && nombre(pp[k]) == null) return;
-          pp[k] = Math.round((z(pp[k]) + dv) * 100) / 100;
+        if (pp && Array.isArray(o.corrige)) o.corrige.forEach(function (k) {
+          var hx = k && trouveHisto(doc, o.id, k.date, k.note, k.prix_avant);
+          if (!hx) return;
+          var px = nombre(k.prix), vd = z(pp.vendus);
+          if (px != null && px >= 0 && Math.abs(px - z(hx.prix)) >= 0.005 && vd > 0) {
+            var moy = pp.prix_reel_moyen != null ? pp.prix_reel_moyen : z(pp.prix_u);
+            pp.prix_reel_moyen = (vd * moy + z(hx.n) * (px - z(hx.prix))) / vd;
+            hx.prix = px;
+          }
+          if (CANAUX.indexOf(k.canal) !== -1) hx.canal = k.canal;
         });
-        (Array.isArray(o.ventes) ? o.ventes : []).forEach(function (v) {
-          var nv = nombre(v && v.n), px = nombre(v && v.prix);
-          if (!(nv > 0) || px == null || px < 0) return;
-          var ancienN = z(pp.vendus), moyen = pp.prix_reel_moyen != null ? pp.prix_reel_moyen : z(pp.prix_u), env = nombre(v.envois);
-          pp.vendus = ancienN + nv;
-          pp.prix_reel_moyen = (ancienN * moyen + nv * px) / pp.vendus;
-          pp.envois = (pp.envois != null ? pp.envois : ancienN) + (env != null ? env : nv);
-          var hx = { date: dateOk(v.date), n: nv, prix: px, envois: env != null ? env : nv, canal: CANAUX.indexOf(v.canal) !== -1 ? v.canal : null };
-          if (v.note) hx.note = String(v.note).slice(0, 120);
-          (pp.historique = pp.historique || []).push(hx);
-        });
-        if (z(pp.vendus) > z(pp.quantite)) throw new Error('« ' + (pp.libelle || pp.nom) + ' » : plus de vendus que de stock');
+        if (pp && z(pp.vendus) > z(pp.quantite)) throw new Error('« ' + (pp.libelle || pp.nom) + ' » : plus de vendus que de stock');
       });
     }
-    var rowsS = [];
+    var rowsS = [], sChanges = [];
     if (opsS.length) {
       try {
         var copie = JSON.parse(JSON.stringify(S.doc));
         appliquerScelle(copie);
-        var R2 = K.calcul(copie);
-        rowsS = opsS.map(function (o) {
-          var av = S.R.produits.filter(function (y) { return y.id === o.id; })[0] || null, ap = R2.produits.filter(function (y) { return y.id === o.id; })[0];
+        var R2 = K.calcul(copie), ids = [], infos = {};
+        opsS.forEach(function (o) {
+          if (ids.indexOf(o.id) === -1) ids.push(o.id);
+          var l = infos[o.id] = infos[o.id] || [];
+          if (dejaLa(S.doc, o)) (Array.isArray(o.ventes) ? o.ventes : []).forEach(function (v) { l.push('déjà enregistrée : ' + (v.note || 'vente') + ' (' + dateFR(dateOk(o.si_absent.date)) + ')'); });
+          (Array.isArray(o.corrige) ? o.corrige : []).forEach(function (k) {
+            var hx = k && trouveHisto(S.doc, o.id, k.date, k.note, k.prix_avant), px = nombre(k.prix), bouts = [];
+            if (!hx) return;
+            if (px != null && Math.abs(px - z(hx.prix)) >= 0.005) bouts.push(eur(hx.prix, 0) + ' → ' + eur(px, 0));
+            if (CANAUX.indexOf(k.canal) !== -1 && k.canal !== hx.canal) bouts.push(k.canal);
+            if (bouts.length) l.push((k.note || 'vente') + ' : ' + bouts.join(', '));
+          });
+        });
+        ids.forEach(function (id) {
+          if (JSON.stringify(produit(S.doc, id) || null) === JSON.stringify(produit(copie, id) || null)) return;
+          sChanges.push(id);
+          var av = S.R.produits.filter(function (y) { return y.id === id; })[0] || null, ap = R2.produits.filter(function (y) { return y.id === id; })[0];
+          if (!ap) return;
           var meta = [av ? 'Stock ' + nbr(av.nb) + ' → ' + nbr(ap.nb) : 'Nouvelle ligne'];
           if (av && nombre(av.p.paye_total) != null && av.paye !== ap.paye) meta.push('payé ' + eur(av.paye, 0) + ' → ' + eur(ap.paye, 0));
-          var vendus = ap.vente.vendus - (av ? av.vente.vendus : 0), nums = [];
-          if (vendus > 0) {
-            meta.push(nbr(vendus) + ' vendu' + (vendus > 1 ? 's' : ''));
+          var vendus = ap.vente.vendus - (av ? av.vente.vendus : 0), enc = ap.vente.encaisse - (av ? av.vente.encaisse : 0), nums = [];
+          if (vendus > 0) meta.push(nbr(vendus) + ' vendu' + (vendus > 1 ? 's' : ''));
+          if (vendus > 0 || Math.abs(enc) >= 0.005) {
             var net = ap.vente.net - (av ? av.vente.net : 0);
-            nums.push(h('span', { class: 'pl-row__prix', text: eur(ap.vente.encaisse - (av ? av.vente.encaisse : 0), 2) }), h('span', { class: 'pl-row__m ' + sens(net), text: fleche(net) + eurS(net, 2) }));
+            nums.push(h('span', { class: 'pl-row__prix', text: vendus > 0 ? eur(enc, 2) : eurS(enc, 2) }), h('span', { class: 'pl-row__m ' + sens(net), text: fleche(net) + eurS(net, 2) }));
           }
-          return h('li', null, h('div', { class: 'pl-row' }, [
+          rowsS.push(h('li', null, h('div', { class: 'pl-row' }, [
             h('span', { class: 'pl-row__img pl-row__img--scelle', 'aria-hidden': 'true' }, h('b', { text: '×' + nbr(ap.reste) })),
-            h('span', { class: 'pl-row__main' }, [h('span', { class: 'pl-row__nom', text: ap.p.nom || ap.p.libelle }), h('span', { class: 'pl-row__meta', text: meta.join(' · ') })]),
+            h('span', { class: 'pl-row__main' }, [h('span', { class: 'pl-row__nom', text: ap.p.nom || ap.p.libelle }), h('span', { class: 'pl-row__meta', text: meta.join(' · ') })]
+              .concat((infos[id] || []).map(function (t) { return h('span', { class: 'pl-row__meta', text: t }); }))),
             h('span', { class: 'pl-row__nums' }, nums)
-          ]));
+          ])));
         });
       } catch (e) {
         rejets.push('Scellé : ' + (e && e.message ? e.message : 'erreur') + ' : ignoré.');
-        opsS = []; rowsS = [];
+        opsS = []; rowsS = []; sChanges = [];
       }
     }
     var fcLien = data.frais_canal && typeof data.frais_canal === 'object' ? data.frais_canal : {};
@@ -3459,9 +3552,15 @@
       var t = +fcLien[cn], avant = tauxVente(cn);
       if (CANAUX.indexOf(cn) !== -1 && t >= 0 && t < 1 && Math.abs(avant - t) > 1e-9) frais.push({ cn: cn, t: t, avant: avant });
     });
-    var caseFrais = null, caseSite = null;
+    /* frais_envoi (07/12/2026) : frais d'envoi par vente du réglage (pochette + top loader), case cochée d'office */
+    var envoiLien = typeof data.frais_envoi === 'number' && isFinite(data.frais_envoi) && data.frais_envoi >= 0 && data.frais_envoi < 50 ? Math.round(data.frais_envoi * 100) / 100 : null;
+    if (envoiLien != null && Math.abs(envoiLien - z(P.envoi)) < 0.005) envoiLien = null;
+    var vendusAjout = ajouts.filter(function (y) { return y.vente; });
+    var caseFrais = null, caseSite = null, caseEnvoi = null;
     if (frais.length) { caseFrais = h('input', { type: 'checkbox' }); caseFrais.checked = true; }
-    if (refsSite.length && GIST && aFaire.length) { caseSite = h('input', { type: 'checkbox' }); caseSite.checked = true; }
+    if (envoiLien != null) { caseEnvoi = h('input', { type: 'checkbox' }); caseEnvoi.checked = true; }
+    if (refsSite.length && GIST && (aFaire.length || vendusAjout.length)) { caseSite = h('input', { type: 'checkbox' }); caseSite.checked = true; }
+    function envoiCoche() { return caseEnvoi && caseEnvoi.checked ? envoiLien : null; }
     function fcCoche() {
       if (!caseFrais || !caseFrais.checked) return null;
       var o = Object.assign({}, P.frais_canal || {});
@@ -3486,15 +3585,24 @@
     });
     var rowsA = ajoutsVus.map(function (y) {
       var gn = (S.R.groupes.filter(function (g) { return g.id === y.groupe; })[0] || {}).nom || y.groupe;
+      y.netEl = y.vente && !y.existe ? h('span', { class: 'pl-row__m' }) : null;
+      var etat = !y.existe ? (y.vente ? 'Nouvelle carte, déjà vendue' : 'Nouvelle carte')
+        : y.deja.c.ref !== y.ref ? 'Déjà dans ton stock (N° ' + y.deja.c.ref + ')' + (y.vente || y.hors_taux ? ' : vente et taux mis à jour plus haut' : ' : ignorée')
+        : 'Déjà dans ton stock' + (y.vente || y.hors_taux ? ' : vente et taux mis à jour plus haut' : ' : ignorée');
       return h('li', null, h('div', { class: 'pl-row' }, [
-        vignette({ ref: y.ref, nom: y.nom, langue: y.langue, alias_site: [] }),
+        vignette({ ref: y.ref, nom: y.nom, langue: y.langue, alias_site: y.site ? [y.site] : [] }),
         h('span', { class: 'pl-row__main' }, [
           h('span', { class: 'pl-row__nom', translate: 'no', text: y.nom }),
-          h('span', { class: 'pl-row__meta', text: 'N° ' + y.ref + ' · ' + [gn, y.cat, y.etat].filter(Boolean).join(' · ') }),
+          h('span', { class: 'pl-row__meta', text: 'N° ' + y.ref + ' · ' + [gn, y.cat, y.etat].filter(Boolean).join(' · ') + (y.site ? ' · fiche ' + y.site + ' du site' : '') }),
           h('span', { class: 'pl-row__meta', text: y.paye != null ? 'Payée ' + eur(y.paye, 2) : 'Sans prix d’achat (coût estimé)' }),
-          h('span', { class: 'pl-row__meta', text: y.existe ? 'Déjà dans ton stock : ignorée' : 'Nouvelle carte' })
+          y.vente ? h('span', { class: 'pl-row__meta', text: 'Vendue · ' + (y.vente.canal || 'canal à préciser') + ' · ' + dateFR(y.vente.date) }) : null,
+          y.vente && y.vente.note ? h('span', { class: 'pl-row__meta', text: y.vente.note }) : null,
+          y.hors_taux ? h('span', { class: 'pl-row__meta', text: 'Hors taux : comptée dans le CA et le bénéfice, pas dans la rentabilité' }) : null,
+          h('span', { class: 'pl-row__meta', text: etat })
         ]),
-        h('span', { class: 'pl-row__nums' }, [h('span', { class: 'pl-row__prix', text: vide(y.prix) ? 'Prix ?' : eur(y.prix, 2) }), h('span', { class: 'pl-row__meta', text: 'prix marché' })])
+        h('span', { class: 'pl-row__nums' }, y.vente
+          ? [h('span', { class: 'pl-row__prix', text: eur(y.vente.prix, 2) }), y.netEl]
+          : [h('span', { class: 'pl-row__prix', text: vide(y.prix) ? 'Prix ?' : eur(y.prix, 2) }), h('span', { class: 'pl-row__meta', text: 'prix marché' })])
       ]));
     });
     var rowsH = opsH.map(function (r) {
@@ -3539,19 +3647,28 @@
     });
     var apercu = h('p', { class: 'pl-apercu', 'aria-live': 'polite' });
     function calc() {
-      var fc = fcCoche(), tot = 0, net = 0, estime = false;
+      var fc = fcCoche(), env = envoiCoche(), tot = 0, net = 0, estime = false;
       lignes.forEach(function (x) {
-        var n = beneficeVente(x.r, x.prix, x.canal, fc);
+        var n = beneficeVente(x.r, x.prix, x.canal, fc, env);
         x.netEl.className = 'pl-row__m ' + sens(n);
         x.netEl.textContent = fleche(n) + eurS(n, 2);
         tot += x.prix; net += n;
         if (x.r.paye == null) estime = true;
       });
-      apercu.textContent = (lignes.length > 1 ? 'Total ' + eur(tot, 2) + ' · ' : '') + 'bénéfice net estimé ' + eurS(net, 2) + (estime ? ' (coût estimé)' : '');
+      vendusAjout.forEach(function (y) {
+        var n = beneficePaye(y.paye, y.vente.prix, y.vente.canal, fc, env);
+        y.netEl.className = 'pl-row__m ' + sens(n);
+        y.netEl.textContent = fleche(n) + eurS(n, 2);
+        tot += y.vente.prix; net += n;
+        if (y.paye == null) estime = true;
+      });
+      apercu.textContent = (lignes.length + vendusAjout.length > 1 ? 'Total ' + eur(tot, 2) + ' · ' : '') + 'bénéfice net estimé ' + eurS(net, 2) + (estime ? ' (coût estimé)' : '');
     }
-    var n = aFaire.length, nA = ajouts.length, nS = opsS.length, nH = aExclure.length, nP = aPrix.length, nR = aRattacher.length,
+    var n = aFaire.length, nA = ajouts.length, nS = sChanges.length, nH = aExclure.length, nP = aPrix.length, nR = aRattacher.length, nE = envoiLien != null ? 1 : 0,
       deux = (lignes.length ? 1 : 0) + (ajoutsVus.length ? 1 : 0) + (nS ? 1 : 0) + (opsH.length ? 1 : 0) + (opsP.length ? 1 : 0) + (opsAl.length ? 1 : 0) > 1,
       seulPrix = (opsP.length || opsAl.length) && !lignes.length && !ajoutsVus.length && !nS && !opsH.length;
+    var sGardees = gardees.length ? 'Restent en vente sur le site (exemplaires encore en stock ici) : ' + gardees.map(function (g) {
+      var sc = S.site && S.site[g.sref]; return (sc ? sc.titre : 'fiche ' + g.sref) + ' (' + nbr(g.n) + ' ex.)'; }).join(', ') + '.' : null;
     var corps = h('div', { class: 'pl-lien-v' }, [
       h('p', { class: 'pl-note', text: 'Préparées par Claude : vérifie, puis enregistre.' }),
       data.source ? h('p', { class: 'pl-note', translate: 'no', text: String(data.source) }) : null,
@@ -3568,25 +3685,29 @@
       opsAl.length ? h('p', { class: 'pl-label', text: 'Exemplaires rattachés à leur fiche du site' }) : null,
       opsAl.length ? h('ul', { class: 'pl-rows' }, rowsAl) : null,
       rejets.length ? h('p', { class: 'pl-apercu', text: rejets.join(' ') }) : null,
-      lignes.length ? apercu : null,
+      lignes.length || vendusAjout.length ? apercu : null,
       caseFrais ? h('label', { class: 'pl-check' }, [caseFrais, h('span', null, [
         frais.map(function (f) { return 'Frais de vente ' + f.cn + ' : ' + pct(f.t) + ' au lieu de ' + pct(f.avant); }).join(' · '),
         data.frais_note ? h('small', { text: String(data.frais_note) }) : null])]) : null,
+      caseEnvoi ? h('label', { class: 'pl-check' }, [caseEnvoi, h('span', null, ['Frais d’envoi par vente : ' + eur(envoiLien, 2) + ' au lieu de ' + eur(P.envoi, 2),
+        data.frais_envoi_note ? h('small', { text: String(data.frais_envoi_note) }) : null])]) : null,
       caseSite ? h('label', { class: 'pl-check' }, [caseSite, refsSite.length > 1 ? ' Passer aussi les ' + nbr(refsSite.length) + ' cartes en « Vendue » sur pokeraichu.com' : ' Passer aussi la carte en « Vendue » sur pokeraichu.com']) : null,
-      !n && !frais.length && !nA && !nS && !nH && !nP && !nR ? h('p', { class: 'pl-apercu', text: 'Tout est déjà enregistré.' }) : null
+      sGardees && (lignes.length || vendusAjout.length) ? h('p', { class: 'pl-note', text: sGardees }) : null,
+      !n && !frais.length && !nA && !nS && !nH && !nP && !nR && !nE ? h('p', { class: 'pl-apercu', text: 'Tout est déjà enregistré.' }) : null
     ]);
     function plusTard() { S.lienRefs = null; fermer(); }
     var titre = seulPrix ? 'Prix à mettre à jour' : deux ? 'Mises à jour à enregistrer' : opsH.length ? 'Exclure des taux' : nS ? 'Scellé à mettre à jour' : ajoutsVus.length ? (ajoutsVus.length > 1 ? 'Cartes à ajouter' : 'Carte à ajouter') : 'Ventes à enregistrer';
     var ok1 = seulPrix ? (nP ? 'Mettre à jour ' + (nP > 1 ? 'les ' + nbr(nP) + ' prix' : 'le prix') : 'Rattacher') : nH && !n && !nA && !nS ? 'Exclure des taux' : n && !nA && !nS ? (n > 1 ? 'Enregistrer les ' + nbr(n) + ' ventes' : 'Enregistrer la vente') : nA && !n && !nS ? (nA > 1 ? 'Ajouter les ' + nbr(nA) + ' cartes' : 'Ajouter la carte') : 'Enregistrer';
-    var fs = feuille(titre, [corps], n || frais.length || nA || nS || nH || nP || nR
+    var fs = feuille(titre, [corps], n || frais.length || nA || nS || nH || nP || nR || nE
       ? [bouton('Plus tard', plusTard, 'btn--ghost'), h('button', { type: 'submit', class: 'btn', text: ok1 })]
       : [bouton('Fermer', plusTard)]);
     if (caseFrais) caseFrais.addEventListener('change', calc);
-    if (lignes.length) calc();
+    if (caseEnvoi) caseEnvoi.addEventListener('change', calc);
+    if (lignes.length || vendusAjout.length) calc();
     fs.form.addEventListener('submit', function (e) {
       e.preventDefault();
-      var fraisOk = caseFrais && caseFrais.checked ? frais : [];
-      if (!n && !fraisOk.length && !nA && !nS && !nH && !nP && !nR) { plusTard(); return; }
+      var fraisOk = caseFrais && caseFrais.checked ? frais : [], envoiOk = envoiCoche();
+      if (!n && !fraisOk.length && !nA && !nS && !nH && !nP && !nR && envoiOk == null) { plusTard(); return; }
       var aMarquer = caseSite && caseSite.checked ? refsSite.slice() : [];
       S.lienRefs = null;
       fermer();
@@ -3596,10 +3717,10 @@
       if (n === 1) notes.push('Vente' + cn, aFaire[0].r.c.nom, eur(tot, 2));
       else if (n) notes.push('Ventes' + cn, nbr(n) + ' cartes', eur(tot, 2));
       if (fraisOk.length) notes.push('Frais de vente par canal', fraisOk.map(function (f) { return f.cn + ' ' + pct(f.t); }).join(', '));
-      if (nA === 1) notes.push('Carte ajoutée', ajouts[0].nom + ' (N° ' + ajouts[0].ref + ')');
-      else if (nA) notes.push('Cartes ajoutées', nbr(nA) + ' cartes');
+      if (nA) notes.push(nA > 1 ? 'Cartes ajoutées' : 'Carte ajoutée', ajouts.map(function (y) { return y.nom + ' (N° ' + y.ref + ')' + (y.vente ? ' vendue ' + eur(y.vente.prix, 2) : ''); }).join(', '));
+      if (envoiOk != null) notes.push('Frais d’envoi par vente', eur(envoiOk, 2));
       if (nH) notes.push('Exclue des taux (reste dans le bénéfice et le CA)', aExclure.map(function (r) { return r.c.nom + ' (N° ' + r.c.ref + ')'; }).join(', '));
-      if (nS) notes.push('Scellé mis à jour', opsS.map(function (o) { var pp = produit(S.doc, o.id); return pp ? (pp.libelle || pp.nom) : (o.creer && (o.creer.libelle || o.creer.nom)) || o.id; }).join(', '));
+      if (nS) notes.push('Scellé mis à jour', sChanges.map(function (id) { var pp = produit(S.doc, id), o = opsS.filter(function (x) { return x.id === id && x.creer; })[0]; return pp ? (pp.libelle || pp.nom) : (o && (o.creer.libelle || o.creer.nom)) || id; }).join(', '));
       if (nP) notes.push('Prix mis à jour', nbr(nP) + ' fiche' + pl(nP) + (data.source ? ' (' + String(data.source).slice(0, 60) + ')' : ''));
       if (nR) notes.push('Exemplaires rattachés au site', nbr(nR));
       /* Gist d'avant, pour « Annuler » */
@@ -3627,13 +3748,20 @@
         });
         ajouts.forEach(function (y) {
           if (trouverCarte(doc, y.ref)) return;
-          doc.cartes.push({ ref: y.ref, langue: y.langue, nom: y.nom, groupe: y.groupe, cat: y.cat, prix: y.prix, etat: y.etat, boutique: null,
-            date_achat: y.date_achat, nom_en: y.nom_en, rarete: y.rarete, set: y.set, nom_ticket: null, ebay: null, verif: null, remarque: null,
+          var cc = { ref: y.ref, langue: y.langue, nom: y.nom, groupe: y.groupe, cat: y.cat, prix: y.prix, etat: y.etat, boutique: null,
+            date_achat: y.date_achat, nom_en: y.nom_en, rarete: y.rarete, set: y.set, nom_ticket: null, ebay: null, verif: null, remarque: y.remarque,
             gardee: false, yen: null, achat: y.paye != null ? { mode: 'eur', eur: y.paye } : null,
-            vendu: false, prix_vendu: null, vente_date: null, canal: null, alias_site: [], lots_site: [] });
+            vendu: false, prix_vendu: null, vente_date: null, canal: null, alias_site: y.site ? [y.site] : [], lots_site: [] };
+          if (y.vente) {
+            cc.vendu = true; cc.prix_vendu = y.vente.prix; cc.vente_date = y.vente.date; cc.canal = y.vente.canal;
+            if (y.vente.note) cc.vente_note = y.vente.note;
+          }
+          if (y.hors_taux) cc.hors_taux = true;
+          doc.cartes.push(cc);
         });
         if (nS) appliquerScelle(doc);
         aExclure.forEach(function (r) { var cc = trouverCarte(doc, r.c.ref); if (cc) cc.hors_taux = true; });
+        if (envoiOk != null) { doc.params = doc.params || {}; doc.params.frais_envoi = envoiOk; }
         if (fraisOk.length) {
           doc.params = doc.params || {};
           var t = Object.assign({}, doc.params.frais_canal || {});
@@ -3649,7 +3777,7 @@
         });
       }
       if (ok && nS && !n && !nA) location.hash = '#scelle';
-      if (ok && nA === 1 && !n) location.hash = '#carte/' + encodeURIComponent(ajouts[0].ref);
+      if (ok && nA === 1 && !n && !vendusAjout.length) location.hash = '#carte/' + encodeURIComponent(ajouts[0].ref);
       if (ok && aMarquer.length) statutsSite(aMarquer, 'vendue').then(function () { rendre(true); }, function (err) {
         alerte('Site pas mis à jour', 'Les ventes sont enregistrées ici, mais le site n’a pas pu être mis à jour (' + err.message + '). Fais-le depuis la page Gestion.');
       });
