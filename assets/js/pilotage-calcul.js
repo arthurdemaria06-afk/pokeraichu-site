@@ -1,7 +1,7 @@
 /* Poké-Raichu · pilotage : moteur de calcul.
    Mêmes règles que l'Excel POKE-RAICHU (vérifiées cellule par cellule à l'import du 19/11/2026) :
    - payé d'une carte : ticket (¥ × payé du ticket ÷ total du ticket ÷ taux), ¥ sans ticket (¥ ÷ taux),
-     lot (payé du lot réparti au prorata du prix marché), ou montant en € ;
+     lot (payé du lot, en ¥ ou en €, réparti au prorata du prix marché), ou montant en € ;
    - payé estimé (cartes sans prix d'achat) : prix ÷ ((1 + TVA import) + rentabilité retenue), après frais de vente ;
    - marge nette = prix marché × (1 − frais de vente) − payé × (1 + TVA import) ;
    - ventes : encaissé − frais de vente − coût (réel + estimé) − frais d'envoi.
@@ -66,7 +66,8 @@
     /* lots (achats groupés) */
     var lots = {}, listeLots = [];
     (doc.lots || []).forEach(function (l) {
-      var x = { id: l.id, l: l, paye_eur: nb(l.paye_yen) != null && taux ? l.paye_yen / taux : null, prix_total: null, cartes: [] };
+      /* lot payé en euros (« paye_eur », 06/12/2026 : Mentali + Noctali achetés ensemble) ou en yens */
+      var x = { id: l.id, l: l, paye_eur: nb(l.paye_eur) != null ? l.paye_eur : nb(l.paye_yen) != null && taux ? l.paye_yen / taux : null, prix_total: null, cartes: [] };
       lots[l.id] = x; listeLots.push(x);
     });
     (doc.cartes || []).forEach(function (c) {

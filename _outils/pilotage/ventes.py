@@ -27,7 +27,10 @@ alias_site : [{"ref": "<N° du Pilotage>", "site": "<réf. du site>", "si_presen
        fiche du site à plusieurs exemplaires (son prix suit alors la fiche) ; appliqué avant les prix ; si_present = pas
        d'avertissement si le N° n'existe pas.
 frais_envoi : <euros> = réglage « frais d'envoi par vente » (case cochée d'office), "frais_envoi_note" = explication.
-ventes, cartes, scelle, hors_taux, prix, alias_site et frais_envoi sont chacune facultatives (au moins une).
+lots : [{"id": "<nom du lot>", "paye_eur": <euros>, "note": "…", "cartes": ["<N° du Pilotage>", …]}] = achat en lot payé en
+       euros : chaque carte passe en « part d'un lot » (payé réparti au prorata du prix marché) et la rentabilité du lot
+       se lit sur les ventes de ses cartes additionnées (06/12/2026).
+ventes, cartes, scelle, hors_taux, prix, alias_site, frais_envoi et lots sont chacune facultatives (au moins une).
 (aucun chiffre réel dans ce fichier : le dépôt est public)
 ref = réf. du site (ou N° du Pilotage) ; prix = ce qui reste de la vente, frais d'envoi payés par Arthur déduits ;
 canal parmi CANAUX (null = à préciser) ; frais_canal (facultatif) = part du prix, entre 0 et 1.
@@ -44,10 +47,14 @@ if os.path.abspath(src).startswith(racine + os.sep):
     sys.exit('Le JSON en clair ne doit pas être dans le dépôt (public) : mets-le dans /tmp.')
 doc = json.load(open(src, encoding='utf-8'))
 ventes, cartes, scelle, hors = doc.get('ventes') or [], doc.get('cartes') or [], doc.get('scelle') or [], doc.get('hors_taux') or []
-prix, alias = doc.get('prix') or [], doc.get('alias_site') or []
+prix, alias, lots = doc.get('prix') or [], doc.get('alias_site') or [], doc.get('lots') or []
 fe = doc.get('frais_envoi')
 assert fe is None or (isinstance(fe, (int, float)) and 0 <= fe < 50), fe
-assert all(isinstance(x, list) for x in (ventes, cartes, scelle, hors, prix, alias)) and (ventes or cartes or scelle or hors or prix or alias or fe is not None), 'rien à enregistrer'
+assert all(isinstance(x, list) for x in (ventes, cartes, scelle, hors, prix, alias, lots)) and (ventes or cartes or scelle or hors or prix or alias or lots or fe is not None), 'rien à enregistrer'
+for o in lots:
+    assert str(o.get('id', '')).strip() and isinstance(o.get('paye_eur'), (int, float)) and o['paye_eur'] >= 0, o
+    assert isinstance(o.get('cartes'), list) and o['cartes'] and all(str(r).strip() for r in o['cartes']), o
+assert len({str(o['id']) for o in lots}) == len(lots), 'lot en double'
 for o in prix:
     assert str(o.get('ref', '')).strip() and isinstance(o.get('prix'), (int, float)) and o['prix'] > 0, o
 assert len({str(o['ref']) for o in prix}) == len(prix), 'réf. en double dans prix'
