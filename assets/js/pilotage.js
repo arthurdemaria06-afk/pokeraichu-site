@@ -19,9 +19,9 @@
   var TRIS = [['valeur', 'Prix ↓'], ['marge', 'Plus-value ↓'], ['gain', 'Rentabilité ↓'], ['cout', 'Coût ↓'], ['ref', 'N°'], ['nom', 'Nom A → Z'], ['vente', 'Dernières ventes']];
   var S = {
     doc: null, rev: 0, maj: null, R: null, vue: 'bord', arg: '', site: null, statuts: null,
-    f: { q: '', statut: 'stock', groupe: '', cat: '', langue: '', tri: 'valeur', manque: false, psa: false },
+    f: { q: '', statut: 'stock', groupe: '', cat: '', langue: '', tri: 'valeur', manque: false },
     sale: false, note: '', envoi: null, relancer: false, essais: 0, minuteur: null, tt: null, majListe: null,
-    fb: { periode: 'tout', groupe: '', langue: '', canal: '', gamme: '', psa: '' }, tris: {}, vueT: {}
+    fb: { periode: 'tout', groupe: '', langue: '', canal: '', gamme: '' }, tris: {}, vueT: {}
   };
 
   /* ---------------------------------------------------------------- outils */
@@ -130,7 +130,7 @@
      - le Pikachu FUR (290) est retiré.
      La version déployée le 20/11 au matin retirait aussi les cartes du coffret : si elle est déjà passée sur les données,
      ces cartes sont reprises dans l'historique des versions (dernière version avant ce retrait). */
-  var OUVERT = 'coffret-ouvert-2026-11-20', GR_COFFRET = 'Coffret Premium Deck', GR_30 = '30 ans';
+  var OUVERT = 'coffret-ouvert-2026-11-20', GR_COFFRET = 'Coffret Premium Deck', GR_30 = '30 ans', GR_PSA = 'PSA 10', GR_LOTS_PSA = 'Lots PSA 10';
   var EXEMPLAIRES = { P1: 3, P2: 3, P3: 3 };
   function faitsDe(doc) { return (doc.meta && Array.isArray(doc.meta.retraits)) ? doc.meta.retraits : []; }
   function aReprendre(doc) {
@@ -213,6 +213,38 @@
         if (repris.length) fin(repris);
       });
     }).catch(function () {});
+  }
+
+  /* une seule section « PSA 10 » (demande d'Arthur, 07/12/2026 : « je veux que PSA 10, pas des PSA 10 dans les cartes hors 30 ans
+     et des PSA 10 dans les lots PSA 10 ») : l'ancien groupe « Lots PSA 10 » devient « PSA 10 », et toute carte gradée PSA 10
+     y est rangée, à chaque ouverture (une carte PSA 10 ajoutée ailleurs y revient) */
+  function estPSA10(c) { return /(^|[^A-Za-z])PSA\s*10(?![\d.,])/i.test([c.nom, c.etat, c.cat].join(' ')); }
+  function unePSA10(doc) {
+    doc.groupes = doc.groupes || [];
+    var g = doc.groupes.filter(function (x) { return x.id === GR_PSA; })[0], vieux = doc.groupes.filter(function (x) { return x.id === GR_LOTS_PSA; })[0], n = 0, renomme = false;
+    if (!g && vieux) { vieux.id = GR_PSA; vieux.nom = GR_PSA; g = vieux; renomme = true; }
+    else if (!g) { g = { id: GR_PSA, nom: GR_PSA, ordre: 2 }; doc.groupes.push(g); }
+    else if (vieux) { doc.groupes = doc.groupes.filter(function (x) { return x !== vieux; }); renomme = true; }
+    var horsT = {};
+    doc.groupes.forEach(function (x) { if (x.hors_totaux) horsT[x.id] = 1; });
+    (doc.cartes || []).forEach(function (c) {
+      if (c.groupe === GR_LOTS_PSA) { c.groupe = GR_PSA; return; }
+      if (c.groupe !== GR_PSA && !horsT[c.groupe] && estPSA10(c)) { c.groupe = GR_PSA; n++; }
+    });
+    if (!renomme && !n) return null;
+    var note = 'Une seule section « PSA 10 »' + (n ? ' : ' + n + ' carte' + (n > 1 ? 's' : '') + ' PSA 10 rangée' + (n > 1 ? 's' : '') + ' avec les autres' : '');
+    if (!Array.isArray(doc.journal)) doc.journal = [];
+    doc.journal.unshift({ le: new Date().toISOString(), quoi: note });
+    return note;
+  }
+  function rangerPSA10() {
+    var doc = S.doc, note = unePSA10(doc);
+    if (!note) return;
+    if (S.fb.groupe === GR_LOTS_PSA) S.fb.groupe = GR_PSA;
+    if (S.f.groupe === GR_LOTS_PSA) S.f.groupe = GR_PSA;
+    calculer();
+    planifier(note);
+    rendre(true);
   }
 
   /* ---------------------------------------------------------------- enregistrement (une version par envoi) */
@@ -846,8 +878,8 @@
      langue, gamme de prix) : tout le tableau suit, comme dans Qlik. Les chiffres du stock sont ceux d'aujourd'hui (la période ne
      les change pas) ; « investissement récupéré », charges et synthèse sont depuis le début. */
   function faitsBord() { if (!S.FB || S.FB.R !== S.R) S.FB = { R: S.R, F: PB.faits(S.R) }; return S.FB.F; }
-  function nomFiltre(F, k, v) { return k === 'groupe' ? (F.noms[v] || v) : k === 'psa' ? 'PSA seulement' : v; }
-  var LIB_FILTRE = { groupe: 'Groupe', langue: 'Langue', canal: 'Canal', gamme: 'Prix', cat: 'Catégorie', psa: 'Gradées' };
+  function nomFiltre(F, k, v) { return k === 'groupe' ? (F.noms[v] || v) : v; }
+  var LIB_FILTRE = { groupe: 'Groupe', langue: 'Langue', canal: 'Canal', gamme: 'Prix', cat: 'Catégorie' };
   function choisir(k, v) { S.fb[k] = S.fb[k] === v ? '' : v; rendre(true); }
   function barreFiltres(F, per, X) {
     var fb = S.fb;
@@ -876,8 +908,8 @@
       sel('groupe', 'Groupe', [['', 'Tous les groupes']].concat(F.groupes.map(function (g) { return [g.cle, g.nom]; }))),
       sel('langue', 'Langue', [['', 'Toutes langues']].concat(langues.map(function (l) { return [l, l]; }))),
       sel('canal', 'Canal', [['', 'Tous les canaux']].concat(canaux.map(function (c) { return [c, c]; }))),
-      h('button', { type: 'button', class: 'chip', 'aria-pressed': String(!!fb.psa), 'data-focus': 'fb-psa', text: 'PSA', title: 'Seulement les cartes gradées PSA',
-        onclick: function () { fb.psa = fb.psa ? '' : 'psa'; rendre(true); } }),
+      h('button', { type: 'button', class: 'chip', 'aria-pressed': String(fb.groupe === GR_PSA), 'data-focus': 'fb-psa', text: 'PSA 10',
+        onclick: function () { fb.groupe = fb.groupe === GR_PSA ? '' : GR_PSA; rendre(true); } }),
       chips]);
     if (w.IntersectionObserver) {
       var temoin = h('div', { 'aria-hidden': 'true' });
@@ -1107,7 +1139,6 @@
       if (f.cat && (c.cat || '') !== f.cat) return false;
       if (f.langue && c.langue !== f.langue) return false;
       if (f.manque && (c.vendu || !vide(c.prix))) return false;
-      if (f.psa && !(PB && PB.estPSA(c))) return false;
       if (mots.length) {
         var t = r._q || (r._q = norm([c.ref, c.nom, c.nom_en, c.set, c.nom_ticket, c.groupe, c.cat, c.etat, c.langue, c.boutique, c.ticket, c.remarque, c.canal].join(' ')));
         for (var i = 0; i < mots.length; i++) if (t.indexOf(mots[i]) === -1) return false;
@@ -1149,7 +1180,7 @@
     [['stock', 'En stock'], ['vendues', 'Vendues'], ['toutes', 'Toutes']].forEach(function (x) {
       chips.appendChild(h('button', { type: 'button', class: 'chip', 'aria-pressed': String(f.statut === x[0]), onclick: function () { f.statut = x[0]; if (x[0] === 'vendues') f.tri = 'vente'; else if (f.tri === 'vente') f.tri = 'valeur'; rendre(true); }, text: x[1] }));
     });
-    chips.appendChild(h('button', { type: 'button', class: 'chip', 'aria-pressed': String(!!f.psa), title: 'Seulement les cartes gradées PSA', onclick: function () { f.psa = !f.psa; rendre(true); }, text: 'PSA' }));
+    chips.appendChild(h('button', { type: 'button', class: 'chip', 'aria-pressed': String(f.groupe === GR_PSA), onclick: function () { f.groupe = f.groupe === GR_PSA ? '' : GR_PSA; rendre(true); }, text: 'PSA 10' }));
     chips.appendChild(h('button', { type: 'button', class: 'chip chip--raichu', 'aria-pressed': String(f.manque), onclick: function () { f.manque = !f.manque; rendre(true); }, text: 'À compléter' }));
     m.appendChild(chips);
     function sel(k, label, options) {
@@ -1181,7 +1212,7 @@
     var auj = PB ? PB.jour(aujourdhui()) : null;
     function age(r) { return r.mise_en_vente && auj != null ? Math.max(0, auj - PB.jour(r.mise_en_vente)) : null; }
     function produitsFiltres() {
-      if (f.statut === 'vendues' || f.manque || f.psa || f.groupe || f.cat || f.langue) return [];
+      if (f.statut === 'vendues' || f.manque || f.groupe || f.cat || f.langue) return [];
       var mots = norm(f.q).trim().split(/\s+/).filter(Boolean);
       return R.produits.filter(function (x) {
         if (!(x.reste > 0)) return false;
@@ -2652,7 +2683,7 @@
       var x = R.ticketsParId[t.id];
       return ligne('ticket', t.id, t.id + ' · ' + (t.boutique || 'boutique non indiquée'), yen(t.total_yen) + ' · ' + x.nb + ' carte' + pl(x.nb) + ' · ' + eur(x.paye_eur), t.voyage === vid);
     })));
-    if (nd.lots.length) blocs.push(h('p', { class: 'pl-label', text: 'Lots PSA 10' }), h('ul', { class: 'pl-choix' }, nd.lots.map(function (L) {
+    if (nd.lots.length) blocs.push(h('p', { class: 'pl-label', text: 'Achats en lot' }), h('ul', { class: 'pl-choix' }, nd.lots.map(function (L) {
       var x = R.lotsParId[L.id];
       return ligne('lot', L.id, L.id, yen(L.paye_yen) + (x ? ' · ' + eur(x.paye_eur) + ' · ' + x.cartes.length + ' carte' + pl(x.cartes.length) : ''), L.voyage === vid);
     })));
@@ -3896,7 +3927,7 @@
       var attente = !!lire(CLE_ATTENTE), lv = !attente && RE_LIEN_V.exec(location.hash);
       if (lv) history.replaceState(null, '', location.pathname + '#ventes');
       route();
-      if (attente) reprendreAttente(); else ouvrirCoffret();
+      if (attente) reprendreAttente(); else { ouvrirCoffret(); rangerPSA10(); }
       if (lv) lienVentes(lv[1], lv[2]); else chargerSite();
     }, function () { ecranMessage('Pas de réseau', 'Impossible de joindre pokeraichu.com. Vérifie ta connexion puis réessaie.', true); });
   }
