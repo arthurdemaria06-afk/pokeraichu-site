@@ -31,6 +31,9 @@
     return GAMMES[GAMMES.length - 1][1];
   }
 
+  /* carte gradée PSA (« PSA » dans le nom ou l'état) : filtre « PSA » des ventes et du stock (demande d'Arthur, 07/12/2026) */
+  function estPSA(c) { return /(^|[^A-Za-z])PSA([^A-Za-z]|$)/i.test(String(c && c.nom || '') + ' ' + String(c && c.etat || '')); }
+
   /* ---------------------------------------------------------------- faits */
   function faits(R) {
     var P = R.params, ventes = [], stock = [], achats = [], groupes = [], noms = {};
@@ -38,7 +41,7 @@
     R.cartes.forEach(function (r) {
       var c = r.c, compte = !!c.groupe && noms[c.groupe] != null;
       var base = { r: r, ref: c.ref, nom: c.nom || c.ref, groupe: c.groupe || 'Sans groupe', cat: c.cat || 'Sans catégorie',
-        langue: c.langue || 'Non renseignée', gamme: gamme(c.prix), prix: nb(c.prix) };
+        langue: c.langue || 'Non renseignée', gamme: gamme(c.prix), prix: nb(c.prix), psa: estPSA(c) };
       if (r.vente && compte) ventes.push(assign({ type: 'carte', date: dateOk(r.date_vente !== undefined ? r.date_vente : c.vente_date), date_estimee: !!r.vente_estimee, canal: c.canal || 'Non renseigné', n: 1,
         ca: r.vente.encaisse, net: r.vente.net, cout: r.vente.cout, frais: r.vente.frais, envoi: r.vente.envoi, marche: nb(c.prix), estime: r.source === 'estimé', hors_taux: !!c.hors_taux }, base));
       if (r.stock) stock.push(assign({ type: 'carte', n: 1, valeur: nb(c.prix), cout: z(r.cout), latent: r.latent, sans_prix: nb(c.prix) == null, estime: r.source === 'estimé',
@@ -49,7 +52,7 @@
       var cle = 'p:' + x.id, nom = x.p.libelle || x.p.nom || x.id;
       groupes.push({ cle: cle, nom: nom, produit: true });
       noms[cle] = nom;
-      var base = { r: null, ref: null, nom: nom, groupe: cle, cat: 'Scellé et quantités', langue: null, gamme: null, prix: null, produit: x };
+      var base = { r: null, ref: null, nom: nom, groupe: cle, cat: 'Scellé et quantités', langue: null, gamme: null, prix: null, produit: x, psa: false };
       var v = x.vente;
       if (v.vendus > 0 || Math.abs(v.encaisse) > 0.005) {
         var fixe = nb(x.p.frais_u) != null, pu = z(x.paye_unitaire), acc = { n: 0, ca: 0, net: 0, cout: 0, frais: 0, envoi: 0 };
@@ -95,6 +98,7 @@
     if (f.gamme && x.gamme !== f.gamme) return false;
     if (!stock && f.canal && x.canal !== f.canal) return false;
     if (f.cat && x.cat !== f.cat) return false;
+    if (f.psa && !x.psa) return false;
     return true;
   }
   function dans(d, p) { return !!d && d >= p.debut && d <= p.fin; }
@@ -197,5 +201,5 @@
   }
 
   return { faits: faits, periode: periode, PERIODES: PERIODES, filtrer: filtrer, garder: garder, totaux: totaux, totauxStock: totauxStock, parCle: parCle,
-    pasDe: pasDe, bacs: bacs, serie: serie, cumul: cumul, gamme: gamme, ORDRE_GAMMES: ORDRE_GAMMES, jour: jour, iso: iso };
+    pasDe: pasDe, bacs: bacs, estPSA: estPSA, serie: serie, cumul: cumul, gamme: gamme, ORDRE_GAMMES: ORDRE_GAMMES, jour: jour, iso: iso };
 });

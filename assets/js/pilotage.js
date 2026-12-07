@@ -19,9 +19,9 @@
   var TRIS = [['valeur', 'Prix ↓'], ['marge', 'Plus-value ↓'], ['gain', 'Rentabilité ↓'], ['cout', 'Coût ↓'], ['ref', 'N°'], ['nom', 'Nom A → Z'], ['vente', 'Dernières ventes']];
   var S = {
     doc: null, rev: 0, maj: null, R: null, vue: 'bord', arg: '', site: null, statuts: null,
-    f: { q: '', statut: 'stock', groupe: '', cat: '', langue: '', tri: 'valeur', manque: false },
+    f: { q: '', statut: 'stock', groupe: '', cat: '', langue: '', tri: 'valeur', manque: false, psa: false },
     sale: false, note: '', envoi: null, relancer: false, essais: 0, minuteur: null, tt: null, majListe: null,
-    fb: { periode: 'tout', groupe: '', langue: '', canal: '', gamme: '' }, tris: {}, vueT: {}
+    fb: { periode: 'tout', groupe: '', langue: '', canal: '', gamme: '', psa: '' }, tris: {}, vueT: {}
   };
 
   /* ---------------------------------------------------------------- outils */
@@ -846,8 +846,8 @@
      langue, gamme de prix) : tout le tableau suit, comme dans Qlik. Les chiffres du stock sont ceux d'aujourd'hui (la période ne
      les change pas) ; « investissement récupéré », charges et synthèse sont depuis le début. */
   function faitsBord() { if (!S.FB || S.FB.R !== S.R) S.FB = { R: S.R, F: PB.faits(S.R) }; return S.FB.F; }
-  function nomFiltre(F, k, v) { return k === 'groupe' ? (F.noms[v] || v) : v; }
-  var LIB_FILTRE = { groupe: 'Groupe', langue: 'Langue', canal: 'Canal', gamme: 'Prix', cat: 'Catégorie' };
+  function nomFiltre(F, k, v) { return k === 'groupe' ? (F.noms[v] || v) : k === 'psa' ? 'PSA seulement' : v; }
+  var LIB_FILTRE = { groupe: 'Groupe', langue: 'Langue', canal: 'Canal', gamme: 'Prix', cat: 'Catégorie', psa: 'Gradées' };
   function choisir(k, v) { S.fb[k] = S.fb[k] === v ? '' : v; rendre(true); }
   function barreFiltres(F, per, X) {
     var fb = S.fb;
@@ -876,6 +876,8 @@
       sel('groupe', 'Groupe', [['', 'Tous les groupes']].concat(F.groupes.map(function (g) { return [g.cle, g.nom]; }))),
       sel('langue', 'Langue', [['', 'Toutes langues']].concat(langues.map(function (l) { return [l, l]; }))),
       sel('canal', 'Canal', [['', 'Tous les canaux']].concat(canaux.map(function (c) { return [c, c]; }))),
+      h('button', { type: 'button', class: 'chip', 'aria-pressed': String(!!fb.psa), 'data-focus': 'fb-psa', text: 'PSA', title: 'Seulement les cartes gradées PSA',
+        onclick: function () { fb.psa = fb.psa ? '' : 'psa'; rendre(true); } }),
       chips]);
     if (w.IntersectionObserver) {
       var temoin = h('div', { 'aria-hidden': 'true' });
@@ -1105,6 +1107,7 @@
       if (f.cat && (c.cat || '') !== f.cat) return false;
       if (f.langue && c.langue !== f.langue) return false;
       if (f.manque && (c.vendu || !vide(c.prix))) return false;
+      if (f.psa && !(PB && PB.estPSA(c))) return false;
       if (mots.length) {
         var t = r._q || (r._q = norm([c.ref, c.nom, c.nom_en, c.set, c.nom_ticket, c.groupe, c.cat, c.etat, c.langue, c.boutique, c.ticket, c.remarque, c.canal].join(' ')));
         for (var i = 0; i < mots.length; i++) if (t.indexOf(mots[i]) === -1) return false;
@@ -1146,6 +1149,7 @@
     [['stock', 'En stock'], ['vendues', 'Vendues'], ['toutes', 'Toutes']].forEach(function (x) {
       chips.appendChild(h('button', { type: 'button', class: 'chip', 'aria-pressed': String(f.statut === x[0]), onclick: function () { f.statut = x[0]; if (x[0] === 'vendues') f.tri = 'vente'; else if (f.tri === 'vente') f.tri = 'valeur'; rendre(true); }, text: x[1] }));
     });
+    chips.appendChild(h('button', { type: 'button', class: 'chip', 'aria-pressed': String(!!f.psa), title: 'Seulement les cartes gradées PSA', onclick: function () { f.psa = !f.psa; rendre(true); }, text: 'PSA' }));
     chips.appendChild(h('button', { type: 'button', class: 'chip chip--raichu', 'aria-pressed': String(f.manque), onclick: function () { f.manque = !f.manque; rendre(true); }, text: 'À compléter' }));
     m.appendChild(chips);
     function sel(k, label, options) {
@@ -1177,7 +1181,7 @@
     var auj = PB ? PB.jour(aujourdhui()) : null;
     function age(r) { return r.mise_en_vente && auj != null ? Math.max(0, auj - PB.jour(r.mise_en_vente)) : null; }
     function produitsFiltres() {
-      if (f.statut === 'vendues' || f.manque || f.groupe || f.cat || f.langue) return [];
+      if (f.statut === 'vendues' || f.manque || f.psa || f.groupe || f.cat || f.langue) return [];
       var mots = norm(f.q).trim().split(/\s+/).filter(Boolean);
       return R.produits.filter(function (x) {
         if (!(x.reste > 0)) return false;
