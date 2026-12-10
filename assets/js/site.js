@@ -430,6 +430,7 @@
       hideSold(t.querySelector('[data-pick]'), sold);
     });
     applyLot();
+    d.dispatchEvent(new Event('pr:statuts'));
   }
   function applyLot() {
     if (!lot || lot.hasAttribute('data-gone')) return;
@@ -2175,15 +2176,7 @@
       var hero = b.classList.contains('rc-sky');
       startSky(b, hero ? (small ? 6 : 10) : (small ? 4 : 7), 'sky__bolt--gold', [0.45, 0.85], [9, 20], false);
     });
-    var layer = el('div', 'sky-page');
-    layer.setAttribute('aria-hidden', 'true');
-    layer.setAttribute('data-sky', 'page');
-    d.body.appendChild(layer);
-    var fitSky = function () { layer.style.height = d.body.offsetHeight + 'px'; };
-    fitSky();
-    if ('ResizeObserver' in window) new ResizeObserver(fitSky).observe(d.body); else window.addEventListener('resize', fitSky);
-    var area = d.documentElement.clientWidth * innerHeight;
-    startSky(layer, Math.max(8, Math.min(20, Math.round(area / 40000))), 'sky__bolt--page', [0.3, 0.55], [8, 17], true);
+    /* (10/12) plus de nuee d'eclairs sur le fond clair des pages : vitrine plus nette. Les bandeaux sombres gardent les leurs. */
    }
    /* apres le chargement, quand le navigateur souffle : la page s'affiche d'abord */
    function soon() { skyIdle(function () { go(); }); }
@@ -2455,9 +2448,7 @@
     var mfCount = root.querySelector('[data-mf-count]');
     var searchLink = root.querySelector('[data-search-link]');
     var mq = window.matchMedia ? window.matchMedia('(min-width: 900px)') : null;
-    function syncMore() { if (more && mq && mq.matches) more.open = true; }
-    syncMore();
-    if (mq && mq.addEventListener) mq.addEventListener('change', syncMore);
+    /* (10/12) filtres secondaires replies sur tous les ecrans : vitrine plus simple */
     var items = all('.tile', grid).map(function (t) {
       var p = t.getAttribute('data-price'), fp = t.getAttribute('data-flash');
       if (fp && flashOn()) p = fp;
@@ -2469,6 +2460,8 @@
       };
     });
     /* prix en direct arrives apres l'ouverture : tri et filtres de prix suivent */
+    /* statuts en direct (Gist) arrives apres l'ouverture : les vendues sortent du compte */
+    d.addEventListener('pr:statuts', function () { if (typeof apply === 'function') apply(); });
     d.addEventListener('pr:prices', function () {
       items.forEach(function (o) {
         if (o.flash && flashOn()) return;
@@ -2575,7 +2568,7 @@
       items.forEach(function (o) {
         var ok = (!st.cat || o.cat === st.cat) && (!st.lang || o.lang === st.lang) && (!st.ext || o.ext === st.ext) &&
           (!st.grade || o.grade === st.grade) && (!st.pk || o.pk.indexOf('|' + st.pk + '|') !== -1) && budgetOk(o) &&
-          (!st.baisse || o.drop) && (!st.nouveau || o.el.classList.contains('is-new')) &&
+          (!st.baisse || o.drop) && (!st.nouveau || o.el.classList.contains('is-new')) && !o.el.classList.contains('is-sold') &&
           plan.every(function (p) {
             if (!p.alts) return o.s.indexOf(p.t) !== -1;
             return p.alts.some(function (w) { return (' ' + o.s + ' ').indexOf(' ' + w) !== -1; });
