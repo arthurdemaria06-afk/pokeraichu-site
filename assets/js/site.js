@@ -2333,8 +2333,22 @@
   /* 15. Service worker : pages consultees disponibles hors ligne, liens courts resolus sans reseau */
   /* en local (tests), seulement si pr.sw vaut 1 : les tests qui interceptent les requetes restent fiables */
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || get('pr.sw') === '1') && !/[?&]sw=0\b/.test(location.search)) {
+    /* (10/12) nouvelle publication : le telephone garde souvent l'onglet ouvert des jours. Au retour sur l'onglet on
+       verifie s'il y a une nouvelle version, et quand elle prend la main la page se recharge une fois toute seule
+       (jamais pendant une saisie, jamais deux fois de suite). */
+    var hadSW = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (!hadSW) { hadSW = true; return; }
+      var a = d.activeElement, typing = a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);
+      var last = 0; try { last = +sessionStorage.getItem('pr.swr') || 0; } catch (x) {}
+      if (typing || Date.now() - last < 60000) return;
+      try { sessionStorage.setItem('pr.swr', String(Date.now())); } catch (x) {}
+      location.reload();
+    });
     window.addEventListener('load', function () {
-      navigator.serviceWorker.register('/sw.js').catch(function () {});
+      navigator.serviceWorker.register('/sw.js').then(function (reg) {
+        d.addEventListener('visibilitychange', function () { if (!d.hidden && reg && reg.update) reg.update().catch(function () {}); });
+      }).catch(function () {});
     });
   }
 
