@@ -255,7 +255,7 @@ modifiées directement, et les nouvelles cartes sont produites par :
 - Idée proposée et non faite : une fiche « Boosters japonais » (Storm Emeralda, Méga Brave, Ninja Spinner) à l'unité.
 
 ## 7. Historique récent (commits)
-- (10/12) Prix de 73 fiches alignés sur les ventes eBay (data/stock.json via modifier.py) ; 11 fiches vendues dans `config.js` (lot de 9 sur Leboncoin + 2 sur Cardmarket), 082 passée à 1 exemplaire ; lien Pilotage (ventes + prix) `ventes-e7b1c959dd4f.bin`. Shopify non mis à jour (API en erreur) : 12 cartes à mettre à 0 et prix à recaler.
+- (10/12) Prix de 73 fiches alignés sur les ventes eBay (data/stock.json via modifier.py) ; 11 fiches vendues dans `config.js` (lot de 9 sur Leboncoin + 2 sur Cardmarket), 082 passée à 1 exemplaire ; lien Pilotage (ventes + prix) `ventes-e7b1c959dd4f.bin` (remplacé le jour même par un lien avec `alias_site` pour 19 exemplaires non rattachés). Shopify non mis à jour (API en erreur) : 12 cartes à mettre à 0 et prix à recaler.
 
 - (25/11) Ajout 351 Méga-Darkrai-ex 118/081 MUR (M5 Nuit Noire), recto + verso, catégorie « Autres » (pas de catégorie MUR), Shopify PKR-351.
 - (25/11) 084 Méga-Darkrai-ex 114/081 vendue sur le site mais jamais passée « Vendue » dans le Gist : inscrite dans `config.js`, Shopify PKR-84 à 0.
