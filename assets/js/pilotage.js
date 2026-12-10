@@ -3591,6 +3591,22 @@
             (pp.historique = pp.historique || []).push(hx);
           });
         }
+        /* remplace (10/12/2026) : valeurs fixées par Arthur (récapitulatif) ; historique remplacé s'il est donné */
+        if (pp && o.remplace && typeof o.remplace === 'object') {
+          var rp = o.remplace;
+          ['quantite', 'vendus', 'prix_reel_moyen', 'envois', 'prix_u', 'paye_u', 'paye_total', 'displays'].forEach(function (k) {
+            if (!(k in rp)) return;
+            var nv = rp[k] == null ? null : nombre(rp[k]);
+            if (rp[k] != null && nv == null) return;
+            pp[k] = nv;
+          });
+          if (Array.isArray(rp.historique)) pp.historique = rp.historique.filter(function (v) { return v && nombre(v.n) > 0 && nombre(v.prix) != null; }).map(function (v) {
+            var hx = { date: dateOk(v.date), n: nombre(v.n), prix: nombre(v.prix), envois: nombre(v.envois) != null ? nombre(v.envois) : nombre(v.n), canal: CANAUX.indexOf(v.canal) !== -1 ? v.canal : null };
+            if (v.note) hx.note = String(v.note).slice(0, 120);
+            return hx;
+          });
+          if (rp.note) (pp.notes = pp.notes || []).push(String(rp.note).slice(0, 300));
+        }
         if (pp && Array.isArray(o.corrige)) o.corrige.forEach(function (k) {
           var hx = k && trouveHisto(doc, o.id, k.date, k.note, k.prix_avant);
           if (!hx) return;

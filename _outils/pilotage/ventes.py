@@ -17,7 +17,9 @@ cartes[].vente = carte ajoutée déjà vendue (07/12/2026) ; si la carte est dé
 scelle : [{"id": "<produit>", "creer": {…nouvelle ligne…}, "delta": {"quantite": …, "paye_total": …, "displays": …},
            "ventes": [{"n": <nombre>, "prix": <prix unitaire>, "envois": 1, "date": "AAAA-MM-JJ", "canal": null, "note": "…"}],
            "si_absent": {"id": "<produit>", "date": "AAAA-MM-JJ", "note": "…", "prix": <facultatif>},
-           "corrige": [{"date": "AAAA-MM-JJ", "note": "…", "prix_avant": <facultatif>, "prix": <euros>, "canal": "<canal>"}]}]
+           "corrige": [{"date": "AAAA-MM-JJ", "note": "…", "prix_avant": <facultatif>, "prix": <euros>, "canal": "<canal>"}],
+           "remplace": {"quantite", "vendus", "prix_reel_moyen", "envois", "prix_u", "paye_u", "paye_total", "displays", "historique": […], "note": "…"}}]
+       remplace = valeurs fixées telles quelles (récapitulatif d'Arthur, 10/12/2026) ;
        si_absent = opération appliquée seulement si cette vente n'est pas déjà dans l'historique du produit ;
        corrige = prix et canal d'une vente déjà enregistrée (07/12/2026).
 annule : ["<réf.>"] = ventes annulées (commande annulée) : la carte redevient en stock, et « Disponible » sur le site (10/12/2026).
