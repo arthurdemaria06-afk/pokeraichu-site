@@ -3388,9 +3388,11 @@
       data.prix = Array.isArray(data.prix) ? data.prix : [];
       data.alias_site = Array.isArray(data.alias_site) ? data.alias_site : [];
       data.lots = Array.isArray(data.lots) ? data.lots : [];
-      if (!data.ventes.length && !data.cartes.length && !data.scelle.length && !data.hors_taux.length && !data.prix.length && !data.alias_site.length && !data.lots.length && typeof data.frais_envoi !== 'number') throw new Error('rien à enregistrer dans ce lien');
+      data.annule = Array.isArray(data.annule) ? data.annule : [];
+      if (!data.ventes.length && !data.cartes.length && !data.scelle.length && !data.hors_taux.length && !data.prix.length && !data.alias_site.length && !data.lots.length && !data.annule.length && typeof data.frais_envoi !== 'number') throw new Error('rien à enregistrer dans ce lien');
       S.lienRefs = [];
       data.ventes.forEach(function (v) { var r = carteDuLien(v && v.ref); if (r) S.lienRefs.push(r.c.ref); });
+      data.annule.forEach(function (ref) { var r = carteDuLien(ref); if (r) S.lienRefs.push(r.c.ref); });
       /* carte ajoutée et vendue par le lien : pas de vente reprise toute seule du site pendant la relecture */
       data.cartes.forEach(function (a) {
         if (!a || !a.vente) return;
@@ -3464,6 +3466,16 @@
       if (opsH.indexOf(r) === -1) opsH.push(r);
     });
     var aExclure = opsH.filter(function (r) { return !r.c.hors_taux; });
+    /* annule (10/12/2026) : ventes annulées (commande annulée, carte jamais envoyée) : la carte redevient en stock et,
+       si sa fiche est « Vendue » sur le site, elle y redevient « Disponible ». */
+    var aAnnuler = [];
+    (data.annule || []).forEach(function (ref) {
+      var r = S.R.parRef[String(ref == null ? '' : ref).trim()] || carteDuLien(ref);
+      if (r && !r.c.vendu) { var v = S.R.cartes.filter(function (q) { return q.c.vendu && (q.c.ref === r.c.ref || (q.c.alias_site || []).indexOf(String(ref)) !== -1); })[0]; if (v) r = v; }
+      if (!r) { rejets.push('Réf. ' + ref + ' introuvable dans ton stock : annulation ignorée.'); return; }
+      if (!r.c.vendu) { rejets.push((r.c.nom || r.c.ref) + ' n’est pas vendue : rien à annuler.'); return; }
+      if (aAnnuler.indexOf(r) === -1) aAnnuler.push(r);
+    });
     /* prix (03/12/2026, « mets à jour tous les prix sur le site et aussi dans le pilotage », captures des annonces
        Vinted) : prix: [{ ref, prix }], ref = fiche du site ; le Gist prend ce prix (entrée supprimée s'il égale le prix
        publié) et chaque carte en stock ici rattachée à la fiche (même N° ou alias_site) prend ce prix marché.
@@ -3705,6 +3717,16 @@
         ])
       ]));
     });
+    var rowsAn = aAnnuler.map(function (r) {
+      var c = r.c;
+      return h('li', null, h('div', { class: 'pl-row' }, [
+        vignette(c),
+        h('span', { class: 'pl-row__main' }, [
+          h('span', { class: 'pl-row__nom', translate: 'no', text: c.nom || c.ref }),
+          h('span', { class: 'pl-row__meta', text: 'N° ' + c.ref + (r.vente ? ' · vente de ' + eur(r.vente.encaisse, 2) + ' annulée' : '') + ' · redevient en stock' })
+        ])
+      ]));
+    });
     var rowsL = opsL.map(function (o) {
       o.chiffres = h('span', { class: 'pl-row__meta' });
       o.numsEl = h('span', { class: 'pl-row__nums' });
@@ -3795,8 +3817,8 @@
       });
       apercu.textContent = (lignes.length + vendusAjout.length > 1 ? 'Total ' + eur(tot, 2) + ' · ' : '') + 'bénéfice net estimé ' + eurS(net, 2) + (estime ? ' (coût estimé)' : '');
     }
-    var n = aFaire.length, nA = ajouts.length, nS = sChanges.length, nH = aExclure.length, nP = aPrix.length, nR = aRattacher.length, nE = envoiLien != null ? 1 : 0, nL = aLots.length,
-      deux = (lignes.length ? 1 : 0) + (ajoutsVus.length ? 1 : 0) + (nS ? 1 : 0) + (opsH.length ? 1 : 0) + (opsP.length ? 1 : 0) + (opsAl.length ? 1 : 0) + (opsL.length ? 1 : 0) > 1,
+    var n = aFaire.length, nA = ajouts.length, nS = sChanges.length, nH = aExclure.length, nP = aPrix.length, nR = aRattacher.length, nE = envoiLien != null ? 1 : 0, nL = aLots.length, nAn = aAnnuler.length,
+      deux = (lignes.length ? 1 : 0) + (ajoutsVus.length ? 1 : 0) + (nS ? 1 : 0) + (opsH.length ? 1 : 0) + (opsP.length ? 1 : 0) + (opsAl.length ? 1 : 0) + (opsL.length ? 1 : 0) + (nAn ? 1 : 0) > 1,
       seulPrix = (opsP.length || opsAl.length) && !lignes.length && !ajoutsVus.length && !nS && !opsH.length;
     var sGardees = gardees.length ? 'Restent en vente sur le site (exemplaires encore en stock ici) : ' + gardees.map(function (g) {
       var sc = S.site && S.site[g.sref]; return (sc ? sc.titre : 'fiche ' + g.sref) + ' (' + nbr(g.n) + ' ex.)'; }).join(', ') + '.' : null;
@@ -3813,6 +3835,8 @@
       opsL.length ? h('ul', { class: 'pl-rows' }, rowsL) : null,
       deux && opsH.length ? h('p', { class: 'pl-label', text: 'Exclues des taux' }) : null,
       opsH.length ? h('ul', { class: 'pl-rows' }, rowsH) : null,
+      nAn ? h('p', { class: 'pl-label', text: 'Ventes annulées (cartes remises en stock)' }) : null,
+      nAn ? h('ul', { class: 'pl-rows' }, rowsAn) : null,
       opsP.length ? h('p', { class: 'pl-label', text: 'Prix' + (prixSiteListe.length ? ' (site et Pilotage)' : '') }) : null,
       opsP.length ? h('ul', { class: 'pl-rows' }, rowsP) : null,
       opsAl.length ? h('p', { class: 'pl-label', text: 'Exemplaires rattachés à leur fiche du site' }) : null,
@@ -3826,12 +3850,12 @@
         data.frais_envoi_note ? h('small', { text: String(data.frais_envoi_note) }) : null])]) : null,
       caseSite ? h('label', { class: 'pl-check' }, [caseSite, refsSite.length > 1 ? ' Passer aussi les ' + nbr(refsSite.length) + ' cartes en « Vendue » sur pokeraichu.com' : ' Passer aussi la carte en « Vendue » sur pokeraichu.com']) : null,
       sGardees && (lignes.length || vendusAjout.length) ? h('p', { class: 'pl-note', text: sGardees }) : null,
-      !n && !frais.length && !nA && !nS && !nH && !nP && !nR && !nE && !nL ? h('p', { class: 'pl-apercu', text: 'Tout est déjà enregistré.' }) : null
+      !n && !frais.length && !nA && !nS && !nH && !nP && !nR && !nE && !nL && !nAn ? h('p', { class: 'pl-apercu', text: 'Tout est déjà enregistré.' }) : null
     ]);
     function plusTard() { S.lienRefs = null; fermer(); }
     var titre = seulPrix ? 'Prix à mettre à jour' : deux ? 'Mises à jour à enregistrer' : opsL.length ? 'Achats en lot' : opsH.length ? 'Exclure des taux' : nS ? 'Scellé à mettre à jour' : ajoutsVus.length ? (ajoutsVus.length > 1 ? 'Cartes à ajouter' : 'Carte à ajouter') : 'Ventes à enregistrer';
     var ok1 = seulPrix ? (nP ? 'Mettre à jour ' + (nP > 1 ? 'les ' + nbr(nP) + ' prix' : 'le prix') : 'Rattacher') : nH && !n && !nA && !nS ? 'Exclure des taux' : n && !nA && !nS ? (n > 1 ? 'Enregistrer les ' + nbr(n) + ' ventes' : 'Enregistrer la vente') : nA && !n && !nS ? (nA > 1 ? 'Ajouter les ' + nbr(nA) + ' cartes' : 'Ajouter la carte') : 'Enregistrer';
-    var fs = feuille(titre, [corps], n || frais.length || nA || nS || nH || nP || nR || nE || nL
+    var fs = feuille(titre, [corps], n || frais.length || nA || nS || nH || nP || nR || nE || nL || nAn
       ? [bouton('Plus tard', plusTard, 'btn--ghost'), h('button', { type: 'submit', class: 'btn', text: ok1 })]
       : [bouton('Fermer', plusTard)]);
     if (caseFrais) caseFrais.addEventListener('change', calc);
@@ -3840,7 +3864,7 @@
     fs.form.addEventListener('submit', function (e) {
       e.preventDefault();
       var fraisOk = caseFrais && caseFrais.checked ? frais : [], envoiOk = envoiCoche();
-      if (!n && !fraisOk.length && !nA && !nS && !nH && !nP && !nR && envoiOk == null && !nL) { plusTard(); return; }
+      if (!n && !fraisOk.length && !nA && !nS && !nH && !nP && !nR && envoiOk == null && !nL && !nAn) { plusTard(); return; }
       var aMarquer = caseSite && caseSite.checked ? refsSite.slice() : [];
       S.lienRefs = null;
       fermer();
@@ -3852,6 +3876,7 @@
       if (fraisOk.length) notes.push('Frais de vente par canal', fraisOk.map(function (f) { return f.cn + ' ' + pct(f.t); }).join(', '));
       if (nA) notes.push(nA > 1 ? 'Cartes ajoutées' : 'Carte ajoutée', ajouts.map(function (y) { return y.nom + ' (N° ' + y.ref + ')' + (y.vente ? ' vendue ' + eur(y.vente.prix, 2) : ''); }).join(', '));
       if (envoiOk != null) notes.push('Frais d’envoi par vente', eur(envoiOk, 2));
+      if (nAn) notes.push(nAn > 1 ? 'Ventes annulées' : 'Vente annulée', aAnnuler.map(function (r) { return r.c.nom + ' (N° ' + r.c.ref + ')'; }).join(', '));
       if (nH) notes.push('Exclue des taux (reste dans le bénéfice et le CA)', aExclure.map(function (r) { return r.c.nom + ' (N° ' + r.c.ref + ')'; }).join(', '));
       if (nS) notes.push('Scellé mis à jour', sChanges.map(function (id) { var pp = produit(S.doc, id), o = opsS.filter(function (x) { return x.id === id && x.creer; })[0]; return pp ? (pp.libelle || pp.nom) : (o && (o.creer.libelle || o.creer.nom)) || id; }).join(', '));
       if (nP) notes.push('Prix mis à jour', nbr(nP) + ' fiche' + pl(nP) + (data.source ? ' (' + String(data.source).slice(0, 60) + ')' : ''));
@@ -3896,6 +3921,7 @@
         if (nS) appliquerScelle(doc);
         if (nL) appliquerLots(doc);
         aExclure.forEach(function (r) { var cc = trouverCarte(doc, r.c.ref); if (cc) cc.hors_taux = true; });
+        aAnnuler.forEach(function (r) { var cc = trouverCarte(doc, r.c.ref); if (cc) { cc.vendu = false; cc.prix_vendu = null; cc.vente_date = null; cc.canal = null; delete cc.vente_note; } });
         if (envoiOk != null) { doc.params = doc.params || {}; doc.params.frais_envoi = envoiOk; }
         if (fraisOk.length) {
           doc.params = doc.params || {};
@@ -3913,7 +3939,12 @@
       }
       if (ok && nS && !n && !nA) location.hash = '#scelle';
       if (ok && nA === 1 && !n && !vendusAjout.length) location.hash = '#carte/' + encodeURIComponent(ajouts[0].ref);
-      if (ok && aMarquer.length) statutsSite(aMarquer, 'vendue').then(function () { rendre(true); }, function (err) {
+      var aRemettre = [];
+      aAnnuler.forEach(function (r) { var sr = siteRefDe(r.c); if (sr && S.statuts && etatSite(sr) === 'vendue' && aMarquer.indexOf(sr) === -1 && aRemettre.indexOf(sr) === -1) aRemettre.push(sr); });
+      if (ok && aRemettre.length) (aMarquer.length ? statutsSite(aMarquer, 'vendue') : Promise.resolve()).then(function () { return statutsSite(aRemettre, 'disponible'); }).then(function () { rendre(true); }, function (err) {
+        alerte('Site pas mis à jour', 'Les ventes annulées sont enregistrées ici, mais le site n’a pas pu être mis à jour (' + err.message + '). Remets les cartes « Disponible » depuis la page Gestion.');
+      });
+      else if (ok && aMarquer.length) statutsSite(aMarquer, 'vendue').then(function () { rendre(true); }, function (err) {
         alerte('Site pas mis à jour', 'Les ventes sont enregistrées ici, mais le site n’a pas pu être mis à jour (' + err.message + '). Fais-le depuis la page Gestion.');
       });
     });
