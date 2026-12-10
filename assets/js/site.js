@@ -458,6 +458,11 @@
     all('[data-alert-reserved]').forEach(function (b) { b.hidden = !on; });
     all('[data-pick-main]').forEach(function (b) { hideSold(b, sold); });
   }
+  /* (10/12) grilles et bandeaux hors catalogue : les cartes « sur demande » passent apres celles qui ont un prix */
+  if (!d.getElementById('catalogue')) all('.grid, .rail').forEach(function (g) {
+    var ask = all('.tile[data-price=""]', g).filter(function (t) { return t.parentNode === g; });
+    if (ask.length && ask.length < g.children.length) ask.forEach(function (t) { g.appendChild(t); });
+  });
   applyStatuses();
   var LIVE = String(C.statuts_url || '').trim();
   if (!/^https:\/\/gist\.githubusercontent\.com\/[\w-]+\/[0-9a-f]+\/raw\/(?:[0-9a-f]+\/)?[\w.-]+$/i.test(LIVE)) LIVE = '';
@@ -2484,7 +2489,7 @@
     }
     function fresh() { return { q: '', cat: '', lang: '', ext: '', grade: '', pk: '', prix: '', tri: 'selection', baisse: '', nouveau: '' }; }
     var st = fresh();
-    var lastSort = 'selection';
+    var lastSort = null;
     function hasOption(s, v) { return all('option', s).some(function (o) { return o.value === v; }); }
     var params = new URLSearchParams(location.search);
     Object.keys(st).forEach(function (k) { var v = params.get(k); if (v !== null) st[k] = v; });
@@ -2534,6 +2539,8 @@
       lastSort = st.tri;
       var arr = items.slice();
       arr.sort(function (a, b) {
+        /* (10/12) les cartes avec un prix passent toujours avant les « sur demande » */
+        if ((a.price === null) !== (b.price === null) && st.tri !== 'nom') return a.price === null ? 1 : -1;
         switch (st.tri) {
           case 'prix-asc': return cmpPrice(a, b, 1);
           case 'prix-desc': return cmpPrice(a, b, -1);
