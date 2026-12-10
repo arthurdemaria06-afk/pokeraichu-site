@@ -3443,6 +3443,9 @@
       if (!deja && site) deja = S.R.cartes.filter(function (r) {
         return !r.hors && ((r.c.ref === site && refSite(r.c)) || (r.c.alias_site || []).indexOf(site) !== -1);
       }).sort(function (p, q) { return (p.c.vendu ? 1 : 0) - (q.c.vendu ? 1 : 0); })[0] || null;
+      /* (11/12) « il m'en reste » : un N° nouveau, sans « vente », rattaché à une fiche dont tous les exemplaires
+         connus ici sont vendus, est un exemplaire de plus à ajouter, pas la carte déjà là. */
+      if (deja && !S.R.parRef[ref] && deja.c.vendu && !a.vente) deja = null;
       y.existe = !!deja; y.deja = deja;
       ajoutsVus.push(y);
       if (!deja) { ajouts.push(y); if (y.vente) candidat(y.site && S.site && S.site[y.site] ? y.site : null); return; }
