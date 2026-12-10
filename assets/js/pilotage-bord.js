@@ -196,6 +196,25 @@
     return { depart: sd, points: pts };
   }
 
+  /* Rentabilité sur les seules cartes au prix d'achat connu (règle d'Arthur, 10/12/2026).
+     réalisée = bénéfice net ÷ coût des cartes vendues ; prévision = mêmes ventes + tout le stock vendu au prix marché
+     du jour (frais de vente déduits, envoi par carte déduit). Cartes au coût estimé et cartes exclues des taux : hors calcul. */
+  function rentaConnue(ventes, stock, envoi, estPSA) {
+    function bloc() { return { n: 0, cout: 0, net: 0, rentab: null }; }
+    var o = { real: { tout: bloc(), psa: bloc(), brut: bloc() }, prev: { tout: bloc(), psa: bloc(), brut: bloc() } };
+    function ajoute(cle, x, cout, net) { [o[cle].tout, o[cle][estPSA(x) ? 'psa' : 'brut']].forEach(function (b) { b.n++; b.cout += cout; b.net += net; }); }
+    (ventes || []).forEach(function (v) {
+      if (v.type !== 'carte' || v.estime || v.hors_taux || !(z(v.cout) > 0)) return;
+      ajoute('real', v, z(v.cout), z(v.net)); ajoute('prev', v, z(v.cout), z(v.net));
+    });
+    (stock || []).forEach(function (x) {
+      if (x.type !== 'carte' || x.estime || x.valeur == null || !(z(x.cout) > 0) || x.latent == null) return;
+      ajoute('prev', x, z(x.cout), z(x.latent) - z(envoi));
+    });
+    ['real', 'prev'].forEach(function (k) { ['tout', 'psa', 'brut'].forEach(function (g) { var b = o[k][g]; b.rentab = b.cout ? b.net / b.cout : null; }); });
+    return o;
+  }
+
   return { faits: faits, periode: periode, PERIODES: PERIODES, filtrer: filtrer, garder: garder, totaux: totaux, totauxStock: totauxStock, parCle: parCle,
-    pasDe: pasDe, bacs: bacs, serie: serie, cumul: cumul, gamme: gamme, ORDRE_GAMMES: ORDRE_GAMMES, jour: jour, iso: iso };
+    pasDe: pasDe, bacs: bacs, serie: serie, cumul: cumul, gamme: gamme, ORDRE_GAMMES: ORDRE_GAMMES, jour: jour, iso: iso, rentaConnue: rentaConnue };
 });

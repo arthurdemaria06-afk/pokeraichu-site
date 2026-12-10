@@ -946,6 +946,16 @@
       delta: TP ? ecart(T.n, TP.n) : null, deltaL: compar, tend: tend(function (s) { return s.n; }) }));
     g.appendChild(kpi({ span: 'pl-c4', label: 'Panier moyen', v: eur(T.panier), sous: 'par article vendu', delta: TP ? ecart(T.panier, TP.panier) : null, deltaL: compar,
       tend: tend(function (s) { return s.panier; }), tendCls: 'g-s2' }));
+    /* rentabilité sur les cartes au prix d'achat connu (10/12/2026) : réalisée et prévision, depuis le début */
+    if (PB.rentaConnue) {
+      var fRC = Object.assign({}, fb, { canal: '' }), vRC = F.ventes.filter(function (v) { return PB.garder(v, fRC, false); });
+      var RC = PB.rentaConnue(vRC, X.stock, z(R.params && R.params.frais_envoi), function (x) { return x.groupe === GR_PSA || x.groupe === GR_LOTS_PSA || /PSA ?10/i.test(x.nom || ''); });
+      var detRC = function (o) { return 'PSA 10 ' + pct(o.psa.rentab) + ' · brutes ' + pct(o.brut.rentab); };
+      g.appendChild(kpi({ span: 'pl-c6', label: 'Rentabilité réalisée · prix d’achat connus', v: pct(RC.real.tout.rentab), cls: RC.real.tout.net < -0.5 ? 'pl-neg' : '',
+        sous: detRC(RC.real) + ' · ' + nbr(RC.real.tout.n) + ' carte' + pl(RC.real.tout.n) + ' vendue' + pl(RC.real.tout.n) + ', bénéfice ' + eurS(RC.real.tout.net, 0) + ' sur ' + eur(RC.real.tout.cout, 0) + ' · depuis le début' }));
+      g.appendChild(kpi({ span: 'pl-c6', label: 'Prévision · tout vendu aux prix du jour', v: pct(RC.prev.tout.rentab), cls: RC.prev.tout.net < -0.5 ? 'pl-neg' : '',
+        sous: detRC(RC.prev) + ' · ' + nbr(RC.prev.tout.n) + ' cartes au prix d’achat connu, bénéfice ' + eurS(RC.prev.tout.net, 0) + ' sur ' + eur(RC.prev.tout.cout, 0) }));
+    }
     /* chiffre d'affaires et bénéfice dans le temps */
     var aDater = R.cartes.filter(function (r) { return r.c.vendu && !r.hors && !r.date_vente; }).length;
     var lienDater = aDater ? lienBtn('Dater mes ventes (' + aDater + ')', feuilleDatesVentes) : null;
