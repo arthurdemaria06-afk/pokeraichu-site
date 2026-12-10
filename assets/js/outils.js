@@ -51,7 +51,11 @@
   /* cartes vendues inscrites dans config.js (« vendues ») : reprises tant que le Gist n'a pas ete enregistre depuis
      « vendues_le » ; le prochain enregistrement les recopie dans le Gist, qui fait foi ensuite */
   var CV = refs(C.vendues);
+  /* (11/12) « disponibles » de config.js : fiches remises en vente sans le Gist ; retirees des vendues tant que le Gist
+     n'a pas ete enregistre depuis « disponibles_le » (une fiche n'est jamais dans les deux listes de config.js) */
+  var CD = refs(C.disponibles);
   function seed(s) {
+    if (CD.length && !(Date.parse(s.maj) > Date.parse(C.disponibles_le))) s.vendues = refs(s.vendues).filter(function (r) { return CD.indexOf(r) === -1; });
     if (!CV.length || Date.parse(s.maj) > Date.parse(C.vendues_le)) return s;
     s.vendues = refs(s.vendues);
     CV.forEach(function (r) { if (s.vendues.indexOf(r) === -1) s.vendues.push(r); });

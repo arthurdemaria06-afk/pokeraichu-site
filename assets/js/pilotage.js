@@ -339,8 +339,10 @@
   function refsListe(a) { return Array.isArray(a) ? a.map(String) : []; }
   function parseStatut(t) { try { var o = typeof t === 'string' ? JSON.parse(t || '{}') : t; return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; } }
   var CV = refsListe(C.vendues);
+  var CD = refsListe(C.disponibles);   /* (11/12) fiches remises en vente sans le Gist, voir config.js « disponibles » */
   function semer(s) {
     s.vendues = refsListe(s.vendues); s.reservees = refsListe(s.reservees);
+    if (CD.length && !(Date.parse(s.maj) > Date.parse(C.disponibles_le))) s.vendues = s.vendues.filter(function (r) { return CD.indexOf(r) === -1; });
     if (!CV.length || Date.parse(s.maj) > Date.parse(C.vendues_le)) return s;
     CV.forEach(function (r) { if (s.vendues.indexOf(r) === -1) s.vendues.push(r); });
     s.reservees = s.reservees.filter(function (r) { return CV.indexOf(r) === -1; });

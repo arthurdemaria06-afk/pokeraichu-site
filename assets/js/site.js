@@ -377,7 +377,15 @@
      Un Gist enregistre apres « vendues_le » fait foi : la page de gestion y a deja recopie la liste de config.js. */
   var RES = (Array.isArray(C.reservees) ? C.reservees : []).map(function (r) { return String(r).trim().toUpperCase(); });
   var SOLD0 = (Array.isArray(C.vendues) ? C.vendues : []).map(function (r) { return String(r).trim().toUpperCase(); });
-  var SOLD = SOLD0.slice();
+  /* (11/12) Remises en vente inscrites sans le Gist : liste « disponibles » de config.js, datee par « disponibles_le ».
+     Tant que le Gist n'a pas ete enregistre apres cette date, ces fiches ne sont plus « Vendue » (il reste des
+     exemplaires). La page de gestion et le pilotage les retirent des vendues du Gist a leur prochain enregistrement. */
+  var DISPO = (Array.isArray(C.disponibles) ? C.disponibles : []).map(function (r) { return String(r).trim().toUpperCase(); });
+  function sansDispo(liste, maj) {
+    if (!DISPO.length || Date.parse(maj) > Date.parse(C.disponibles_le)) return liste;
+    return liste.filter(function (r) { return DISPO.indexOf(r) === -1; });
+  }
+  var SOLD = sansDispo(SOLD0, C.vendues_le);
   function isRes(ref) { return RES.indexOf(String(ref || '').toUpperCase()) !== -1; }
   function isSold(ref) { return SOLD.indexOf(String(ref || '').toUpperCase()) !== -1; }
   /* Lot : vendu ou reserve des qu'une de ses cartes l'est ; une carte suit le statut des lots qui la contiennent */
@@ -472,7 +480,7 @@
       (Array.isArray(s.reservees) ? s.reservees : []).forEach(function (r) { r = String(r).trim().toUpperCase(); if (RES.indexOf(r) === -1) RES.push(r); });
       var live = (Array.isArray(s.vendues) ? s.vendues : []).map(function (r) { return String(r).trim().toUpperCase(); });
       var after = Date.parse(s.maj) > Date.parse(C.vendues_le);
-      SOLD = after ? live : SOLD0.concat(live.filter(function (r) { return SOLD0.indexOf(r) === -1; }));
+      SOLD = sansDispo(after ? live : SOLD0.concat(live.filter(function (r) { return SOLD0.indexOf(r) === -1; })), s.maj);
       applyStatuses();
       setLivePrices(s.prix);
       applyLivePrices();

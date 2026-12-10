@@ -26,6 +26,11 @@
                      Vide : pas de bouton « Continuer avec Google », les éclairs restent sur l'appareil du visiteur.
   vendues_le       : date de la liste « vendues » (format ISO, heure UTC). Dès que le Gist est enregistré après cette date,
                      c'est lui qui fait foi (une carte remise en vente depuis /gestion.html redevient disponible).
+  disponibles      : références remises en vente sans le Gist (il reste des exemplaires d'une fiche passée « Vendue »),
+                     ex. ["038"]. Ne jamais mettre une même référence dans « vendues » et « disponibles ».
+  disponibles_le   : date de la liste « disponibles » (format ISO, heure UTC). Tant que le Gist n'a pas été enregistré
+                     après cette date, ces fiches ne sont plus « Vendue » ; le prochain enregistrement depuis
+                     /gestion.html ou le pilotage les retire des vendues du Gist, qui fait foi ensuite.
   taux_change      : taux indicatifs (1 € = ...) : prix en £ et $ de la version anglaise, calculateur d'import (JPY).
   livraison        : prix indicatifs à la charge de l'acheteur, par zone. « offerte_des » : livraison offerte
                      en France métropolitaine dès ce montant d'achat (après remise). null = sur devis.
@@ -59,6 +64,8 @@ window.PR_CONFIG = {
   reservees: [],
   vendues: ["001", "010", "011", "012", "014", "018", "021", "025", "027", "031", "032", "033", "034", "056", "057", "058", "062", "066", "070", "071", "074", "075", "076", "077", "078", "079", "080", "084", "088", "094", "095", "097", "103", "105", "111", "113", "117", "125", "204", "234", "241", "281", "290", "294", "295", "301", "302", "345", "350", "352", "G1633", "G1830", "G3367", "G3532", "G5205", "G7165", "G8797", "L01", "L04", "S02", "S03", "S04", "S05", "S06", "S07", "S08", "S09", "S10"],
   vendues_le: "2026-12-10T14:10:00Z",
+  disponibles: ["038", "170"],
+  disponibles_le: "2026-12-10T22:08:00Z",
   google_client_id: "353695117013-jmqarchqnv5tn8stoklm7rdgkebdueuu.apps.googleusercontent.com",
   instagram: "",
   email: "",
