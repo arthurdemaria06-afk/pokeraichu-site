@@ -22,6 +22,7 @@ scelle : [{"id": "<produit>", "creer": {…nouvelle ligne…}, "delta": {"quanti
        remplace = valeurs fixées telles quelles (récapitulatif d'Arthur, 10/12/2026) ;
        si_absent = opération appliquée seulement si cette vente n'est pas déjà dans l'historique du produit ;
        corrige = prix et canal d'une vente déjà enregistrée (07/12/2026).
+cout : [{"ref": "<N° du Pilotage>", "eur": <euros>}] = prix d'achat en euros d'une carte déjà enregistrée (11/12/2026).
 annule : ["<réf.>"] = ventes annulées (commande annulée) : la carte redevient en stock, et « Disponible » sur le site (10/12/2026).
 hors_taux : ["<réf.>"] = cartes vendues à exclure des taux de rentabilité et de marque (restent dans le bénéfice et le CA).
 prix : [{"ref": "<réf. du site>", "prix": <euros>}] = nouveau prix : le Gist du site (entrée supprimée s'il égale le prix
@@ -51,9 +52,12 @@ if os.path.abspath(src).startswith(racine + os.sep):
 doc = json.load(open(src, encoding='utf-8'))
 ventes, cartes, scelle, hors = doc.get('ventes') or [], doc.get('cartes') or [], doc.get('scelle') or [], doc.get('hors_taux') or []
 prix, alias, lots, annule = doc.get('prix') or [], doc.get('alias_site') or [], doc.get('lots') or [], doc.get('annule') or []
+cout = doc.get('cout') or []
+for o in cout:
+    assert str(o.get('ref', '')).strip() and isinstance(o.get('eur'), (int, float)) and o['eur'] >= 0, o
 fe = doc.get('frais_envoi')
 assert fe is None or (isinstance(fe, (int, float)) and 0 <= fe < 50), fe
-assert all(isinstance(x, list) for x in (ventes, cartes, scelle, hors, prix, alias, lots, annule)) and (ventes or cartes or scelle or hors or prix or alias or lots or annule or fe is not None), 'rien à enregistrer'
+assert all(isinstance(x, list) for x in (ventes, cartes, scelle, hors, prix, alias, lots, annule, cout)) and (cout or ventes or cartes or scelle or hors or prix or alias or lots or annule or fe is not None), 'rien à enregistrer'
 for o in lots:
     assert str(o.get('id', '')).strip() and isinstance(o.get('paye_eur'), (int, float)) and o['paye_eur'] >= 0, o
     assert isinstance(o.get('cartes'), list) and o['cartes'] and all(str(r).strip() for r in o['cartes']), o
