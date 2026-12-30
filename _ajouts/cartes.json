@@ -25,6 +25,336 @@
     "Lugia"
    ],
    "photos": 1
+  },
+  {
+   "ref": "L05",
+   "nom_fr": "Lot Raichu",
+   "nom_en": "Raichu bundle",
+   "variante": "237/190, 056/190, 034/100, 024/071, 023/060, 014/051",
+   "prix_eur": 31.5,
+   "quantite": 1,
+   "langue": "JP",
+   "extension": {
+    "code": "Divers",
+    "nom": "Japanese cards"
+   },
+   "etat": {
+    "type": "brute",
+    "libelle": "Near Mint"
+   },
+   "photos": 1,
+   "pokemons": [
+    "Raichu"
+   ],
+   "pokemons_en": [
+    "Raichu"
+   ],
+   "categorie": "autres",
+   "rarete": "Lot de 6 cartes",
+   "rarete_en": "Bundle of 6 cards",
+   "ajoute_le": "2026-12-30"
+  },
+  {
+   "ref": "L06",
+   "nom_fr": "Lot Ectoplasma",
+   "nom_en": "Gengar bundle",
+   "variante": "150, 144, 140, 149/103",
+   "prix_eur": 51.2,
+   "quantite": 1,
+   "langue": "JP",
+   "extension": {
+    "code": "M6a",
+    "nom": "30th Celebration"
+   },
+   "etat": {
+    "type": "brute",
+    "libelle": "Near Mint"
+   },
+   "photos": 1,
+   "pokemons": [
+    "Ectoplasma",
+    "Tyranocif",
+    "Farfuret",
+    "Nostenfer"
+   ],
+   "pokemons_en": [
+    "Gengar",
+    "Tyranitar",
+    "Sneasel",
+    "Crobat"
+   ],
+   "categorie": "reeditions-30",
+   "rarete": "Lot de 4 cartes",
+   "rarete_en": "Bundle of 4 cards",
+   "ajoute_le": "2026-12-30"
+  },
+  {
+   "ref": "L07",
+   "nom_fr": "Lot légendaires",
+   "nom_en": "Legendary bundle",
+   "variante": "151 + 152, 161, 162, 107, 105/103",
+   "prix_eur": 33.4,
+   "quantite": 1,
+   "langue": "JP",
+   "extension": {
+    "code": "M6a",
+    "nom": "30th Celebration"
+   },
+   "etat": {
+    "type": "brute",
+    "libelle": "Near Mint"
+   },
+   "photos": 1,
+   "pokemons": [
+    "Darkrai",
+    "Cresselia",
+    "Zacian",
+    "Raikou"
+   ],
+   "pokemons_en": [
+    "Darkrai",
+    "Cresselia",
+    "Zacian",
+    "Raikou"
+   ],
+   "categorie": "reeditions-30",
+   "rarete": "Lot de 5 cartes",
+   "rarete_en": "Bundle of 5 cards",
+   "ajoute_le": "2026-12-30"
+  },
+  {
+   "ref": "L08",
+   "nom_fr": "Lot AR 30 ans",
+   "nom_en": "AR bundle",
+   "variante": "110, 118, 119, 109, 116, 121/103",
+   "prix_eur": 25.7,
+   "quantite": 1,
+   "langue": "JP",
+   "extension": {
+    "code": "M6a",
+    "nom": "30th Celebration"
+   },
+   "etat": {
+    "type": "brute",
+    "libelle": "Near Mint"
+   },
+   "photos": 1,
+   "pokemons": [
+    "Morpeko",
+    "Gromago",
+    "Ékaïser",
+    "Salarsen"
+   ],
+   "pokemons_en": [
+    "Morpeko",
+    "Gholdengo",
+    "Kommo-o",
+    "Toxtricity"
+   ],
+   "categorie": "reeditions-30",
+   "rarete": "Lot de 6 cartes",
+   "rarete_en": "Bundle of 6 cards",
+   "ajoute_le": "2026-12-30"
+  },
+  {
+   "ref": "L09",
+   "nom_fr": "Lot Pikachu",
+   "nom_en": "Pikachu bundle",
+   "variante": "126/103, 160/103, 021/028, 046/184",
+   "prix_eur": 61.3,
+   "quantite": 1,
+   "langue": "JP",
+   "extension": {
+    "code": "Divers",
+    "nom": "Japanese cards"
+   },
+   "etat": {
+    "type": "brute",
+    "libelle": "Near Mint"
+   },
+   "photos": 1,
+   "pokemons": [
+    "Pikachu",
+    "Zekrom"
+   ],
+   "pokemons_en": [
+    "Pikachu",
+    "Zekrom"
+   ],
+   "categorie": "autres",
+   "rarete": "Lot de 4 cartes",
+   "rarete_en": "Bundle of 4 cards",
+   "ajoute_le": "2026-12-30"
+  },
+  {
+   "ref": "L10",
+   "nom_fr": "Lot dresseur N",
+   "nom_en": "N bundle",
+   "variante": "153, 151 + 152, 160, 144, 140/103",
+   "prix_eur": 50.6,
+   "quantite": 1,
+   "langue": "JP",
+   "extension": {
+    "code": "M6a",
+    "nom": "30th Celebration"
+   },
+   "etat": {
+    "type": "brute",
+    "libelle": "Near Mint"
+   },
+   "photos": 1,
+   "pokemons": [
+    "Darkrai",
+    "Cresselia",
+    "Pikachu",
+    "Zekrom"
+   ],
+   "pokemons_en": [
+    "Darkrai",
+    "Cresselia",
+    "Pikachu",
+    "Zekrom"
+   ],
+   "categorie": "reeditions-30",
+   "rarete": "Lot de 5 cartes",
+   "rarete_en": "Bundle of 5 cards",
+   "ajoute_le": "2026-12-30"
+  },
+  {
+   "ref": "L11",
+   "nom_fr": "Lot SAR",
+   "nom_en": "SAR bundle",
+   "variante": "226/172, 070/064, 219/190, 210/193",
+   "prix_eur": 45.4,
+   "quantite": 1,
+   "langue": "JP",
+   "extension": {
+    "code": "Divers",
+    "nom": "Japanese cards"
+   },
+   "etat": {
+    "type": "brute",
+    "libelle": "Near Mint"
+   },
+   "photos": 1,
+   "pokemons": [
+    "Lucario",
+    "Latios",
+    "Ramoloss",
+    "Zekrom"
+   ],
+   "pokemons_en": [
+    "Lucario",
+    "Latios",
+    "Slowpoke",
+    "Zekrom"
+   ],
+   "categorie": "autres",
+   "rarete": "Lot de 4 cartes",
+   "rarete_en": "Bundle of 4 cards",
+   "ajoute_le": "2026-12-30"
+  },
+  {
+   "ref": "L12",
+   "nom_fr": "Lot Storm Emeralda et Méga",
+   "nom_en": "Storm Emeralda and Mega bundle",
+   "variante": "085/076, 077/076, 079/063, 079/076, 210/193",
+   "prix_eur": 20.7,
+   "quantite": 1,
+   "langue": "JP",
+   "extension": {
+    "code": "Divers",
+    "nom": "Japanese cards"
+   },
+   "etat": {
+    "type": "brute",
+    "libelle": "Near Mint"
+   },
+   "photos": 1,
+   "pokemons": [
+    "Sepiatop",
+    "Maskadra",
+    "Latias",
+    "Maganon"
+   ],
+   "pokemons_en": [
+    "Inkay",
+    "Masquerain",
+    "Latias",
+    "Magmortar"
+   ],
+   "categorie": "autres",
+   "rarete": "Lot de 5 cartes",
+   "rarete_en": "Bundle of 5 cards",
+   "ajoute_le": "2026-12-30"
+  },
+  {
+   "ref": "L13",
+   "nom_fr": "Lot rééditions 30 ans",
+   "nom_en": "Reprint bundle",
+   "variante": "146, 143, 145, 148, 147/103",
+   "prix_eur": 28.8,
+   "quantite": 1,
+   "langue": "JP",
+   "extension": {
+    "code": "M6a",
+    "nom": "30th Celebration"
+   },
+   "etat": {
+    "type": "brute",
+    "libelle": "Near Mint"
+   },
+   "photos": 1,
+   "pokemons": [
+    "Métalosse",
+    "Delcatty",
+    "Cizayox",
+    "Créhelf"
+   ],
+   "pokemons_en": [
+    "Metagross",
+    "Delcatty",
+    "Scizor",
+    "Uxie"
+   ],
+   "categorie": "reeditions-30",
+   "rarete": "Lot de 5 cartes",
+   "rarete_en": "Bundle of 5 cards",
+   "ajoute_le": "2026-12-30"
+  },
+  {
+   "ref": "L14",
+   "nom_fr": "Lot Tarsal et Victini",
+   "nom_en": "Ralts and Victini bundle",
+   "variante": "083/078, 151/103 + 152/103, 041/040, 122/103",
+   "prix_eur": 40.0,
+   "quantite": 1,
+   "langue": "JP",
+   "extension": {
+    "code": "Divers",
+    "nom": "Japanese cards"
+   },
+   "etat": {
+    "type": "brute",
+    "libelle": "Near Mint"
+   },
+   "photos": 1,
+   "pokemons": [
+    "Tarsal",
+    "Darkrai",
+    "Cresselia",
+    "Victini"
+   ],
+   "pokemons_en": [
+    "Ralts",
+    "Darkrai",
+    "Cresselia",
+    "Victini"
+   ],
+   "categorie": "autres",
+   "rarete": "Lot de 4 cartes",
+   "rarete_en": "Bundle of 4 cards",
+   "ajoute_le": "2026-12-30"
   }
  ]
 }
